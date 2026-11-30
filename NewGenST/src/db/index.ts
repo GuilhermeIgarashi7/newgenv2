@@ -9,6 +9,15 @@ import * as schema from "./schema";
 
 type DatabaseInstance = NodePgDatabase<typeof schema>;
 
+interface DurableObjectStubLike {
+  fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+}
+
+interface DurableObjectNamespaceLike {
+  idFromName: (name: string) => unknown;
+  get: (id: unknown) => DurableObjectStubLike;
+}
+
 interface CloudflareRequestContext {
   env?: Record<string, unknown>;
   ctx?: {
@@ -49,11 +58,6 @@ function obterContextoCloudflare(): CloudflareRequestContext | undefined {
   }
 }
 
-/**
- * Limpa erros comuns de cópia/colagem na variável DATABASE_URL
- * (aspas ao redor, prefixo `DATABASE_URL=`, espaços) e remove `channel_binding`
- * quando executado em Cloudflare Workers para evitar falha SASL SCRAM-SHA-256-PLUS.
- */
 function normalizarDatabaseUrl(urlBruta: string, noWorkers: boolean): string {
   let limpa = urlBruta.trim();
 
@@ -71,8 +75,6 @@ function normalizarDatabaseUrl(urlBruta: string, noWorkers: boolean): string {
   if (noWorkers) {
     try {
       const parsed = new URL(limpa);
-      // Em Cloudflare Workers (`pg-cloudflare`), `channel_binding=require` falha
-      // porque o socket gerenciado pelo runtime não expõe `getPeerCertificate()`.
       if (parsed.searchParams.has("channel_binding")) {
         parsed.searchParams.delete("channel_binding");
       }
@@ -81,19 +83,18 @@ function normalizarDatabaseUrl(urlBruta: string, noWorkers: boolean): string {
       }
       limpa = parsed.toString();
     } catch {
-      // Mantém string original caso não seja parseável por new URL
+      // mantém string original
     }
   }
 
   return limpa;
 }
 
-function obterDatabaseUrl(): string {
+function procurarDatabaseUrlOpcional(): string | null {
   const noWorkers = ehCloudflareWorkers();
   const cfCtx = obterContextoCloudflare();
   const cfEnv = cfCtx?.env ?? {};
 
-  // 1. Procura variáveis de texto em process.env ou no env do Worker
   const chavesPossiveis = [
     "DATABASE_URL",
     "POSTGRES_URL",
@@ -112,7 +113,6 @@ function obterDatabaseUrl(): string {
     }
   }
 
-  // 2. Suporte automático a bindings do Cloudflare Hyperdrive (ex.: env.HYPERDRIVE.connectionString)
   for (const valor of Object.values(cfEnv)) {
     if (
       valor &&
@@ -130,10 +130,7 @@ function obterDatabaseUrl(): string {
     }
   }
 
-  throw new ErroConfiguracaoBanco(
-    "Banco de dados não configurado (variável DATABASE_URL ausente). No painel da Cloudflare, abra o seu Worker → Settings → Variables and Secrets → Add → crie a variável DATABASE_URL com a URL postgresql://... do seu banco Neon ou Supabase.",
-    "DB_URL_AUSENTE"
-  );
+  return null;
 }
 
 function ehHostNeon(connectionString: string): boolean {
@@ -145,35 +142,130 @@ function ehHostNeon(connectionString: string): boolean {
   }
 }
 
-function criarDbCloudflareWorkers(): DatabaseInstance {
-  const connectionString = obterDatabaseUrl();
+/**
+ * Cliente compatível com `drizzle-orm/node-postgres` que executa todas as queries e transações
+ * no banco SQLite persistente nativo do Cloudflare Durable Object (`env.NEWGENST_DB`),
+ * permitindo que o site funcione 100% sem precisar configurar DATABASE_URL externa!
+ */
+class ClientePoolDurableObject {
+  private stub: DurableObjectStubLike;
 
-  // Para bancos Neon em Cloudflare Workers (especialmente no plano gratuito sem Hyperdrive),
-  // o driver WebSocket `@neondatabase/serverless` evita limites de TCP/STARTTLS e suporta transações.
-  if (ehHostNeon(connectionString)) {
-    const neonPool = new NeonPool({
-      connectionString,
-      max: 2,
-      connectionTimeoutMillis: 10000,
-    });
-    // Cast seguro: NeonDatabase e NodePgDatabase compartilham a mesma API de queries/transações
-    return drizzleNeon(neonPool, { schema }) as unknown as DatabaseInstance;
+  constructor(stub: DurableObjectStubLike) {
+    this.stub = stub;
   }
 
-  const pgPool = new PgPool({
-    connectionString,
-    max: 2,
-    maxUses: 1,
-    connectionTimeoutMillis: 10000,
-  });
+  async query(
+    queryTextOrConfig:
+      | string
+      | { text: string; values?: unknown[]; rowMode?: string },
+    values?: unknown[]
+  ): Promise<{ rows: unknown[]; rowCount: number }> {
+    const sqlText =
+      typeof queryTextOrConfig === "string"
+        ? queryTextOrConfig
+        : queryTextOrConfig.text;
+    const params =
+      values ??
+      (typeof queryTextOrConfig === "object"
+        ? queryTextOrConfig.values
+        : undefined) ??
+      [];
+    const rowMode =
+      typeof queryTextOrConfig === "object" &&
+      queryTextOrConfig.rowMode === "array"
+        ? "array"
+        : "object";
 
-  return drizzlePg(pgPool, { schema });
+    const resp = await this.stub.fetch("https://newgenst-do.internal/query", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sql: sqlText, params, rowMode }),
+    });
+
+    const json = (await resp.json()) as {
+      rows?: unknown[];
+      rowCount?: number;
+      error?: string;
+    };
+
+    if (!resp.ok) {
+      throw new Error(json.error || "Erro ao executar SQL no banco Cloudflare.");
+    }
+
+    return {
+      rows: json.rows ?? [],
+      rowCount: json.rowCount ?? 0,
+    };
+  }
+
+  async connect() {
+    return {
+      query: (
+        queryTextOrConfig:
+          | string
+          | { text: string; values?: unknown[]; rowMode?: string },
+        values?: unknown[]
+      ) => this.query(queryTextOrConfig, values),
+      release: () => {},
+    };
+  }
+}
+
+function obterBindingDurableObject(): DurableObjectNamespaceLike | null {
+  const cfCtx = obterContextoCloudflare();
+  const candidato = cfCtx?.env?.NEWGENST_DB;
+  if (
+    candidato &&
+    typeof candidato === "object" &&
+    "idFromName" in candidato &&
+    "get" in candidato
+  ) {
+    return candidato as DurableObjectNamespaceLike;
+  }
+  return null;
+}
+
+function criarDbCloudflareWorkers(): DatabaseInstance {
+  const connectionString = procurarDatabaseUrlOpcional();
+
+  // 1. Se o usuário configurou um PostgreSQL externo (Neon / Supabase / Hyperdrive), usa ele:
+  if (connectionString) {
+    if (ehHostNeon(connectionString)) {
+      const neonPool = new NeonPool({
+        connectionString,
+        max: 2,
+        connectionTimeoutMillis: 10000,
+      });
+      return drizzleNeon(neonPool, { schema }) as unknown as DatabaseInstance;
+    }
+
+    const pgPool = new PgPool({
+      connectionString,
+      max: 2,
+      maxUses: 1,
+      connectionTimeoutMillis: 10000,
+    });
+    return drizzlePg(pgPool, { schema });
+  }
+
+  // 2. Caso contrário, usa automaticamente o Banco Persistente Integrado da própria Cloudflare (NEWGENST_DB)!
+  const doNamespace = obterBindingDurableObject();
+  if (doNamespace) {
+    const idGlobal = doNamespace.idFromName("newgenst-banco-principal-v1");
+    const stub = doNamespace.get(idGlobal);
+    const poolVirtual = new ClientePoolDurableObject(stub);
+    return drizzlePg(poolVirtual as unknown as PgPool, { schema });
+  }
+
+  throw new ErroConfiguracaoBanco(
+    "Nenhum banco encontrado. Faça um novo deploy com o wrangler.jsonc atualizado (que ativa o banco integrado automático da Cloudflare) ou configure DATABASE_URL nas variáveis do Worker.",
+    "DB_URL_AUSENTE"
+  );
 }
 
 function getDbInstance(): DatabaseInstance {
   if (ehCloudflareWorkers()) {
     const cfCtx = obterContextoCloudflare();
-    // Reutiliza uma única instância durante a mesma requisição HTTP no Worker
     if (cfCtx) {
       if (!cfCtx.__newgenstDb) {
         cfCtx.__newgenstDb = criarDbCloudflareWorkers();
@@ -184,7 +276,13 @@ function getDbInstance(): DatabaseInstance {
   }
 
   if (!globalForDb.__arenaNextJsDrizzleDb) {
-    const connectionString = obterDatabaseUrl();
+    const connectionString = procurarDatabaseUrlOpcional();
+    if (!connectionString) {
+      throw new ErroConfiguracaoBanco(
+        "DATABASE_URL é obrigatória no ambiente Node.js local.",
+        "DB_URL_AUSENTE"
+      );
+    }
     if (!globalForDb.__arenaNextJsPostgresqlPool) {
       globalForDb.__arenaNextJsPostgresqlPool = new PgPool({
         connectionString,
@@ -207,21 +305,16 @@ export const db = new Proxy({} as DatabaseInstance, {
   },
 });
 
-/**
- * Converte erros de banco/configuração em mensagens seguras e claras em português,
- * sem vazar senhas ou URLs de conexão.
- */
 export function diagnosticarErroBanco(error: unknown): string {
   if (error instanceof ErroConfiguracaoBanco) {
     return error.message;
   }
 
   const msg =
-    error instanceof Error ? error.message : String(error ?? "Erro desconhecido");
+    error instanceof Error
+      ? error.message
+      : String(error ?? "Erro desconhecido");
 
-  if (msg.includes("DATABASE_URL")) {
-    return "Variável DATABASE_URL não configurada em Settings → Variables and Secrets no painel da Cloudflare.";
-  }
   if (
     msg.includes("password authentication failed") ||
     msg.includes("28P01")
@@ -233,13 +326,9 @@ export function diagnosticarErroBanco(error: unknown): string {
     msg.includes("getaddrinfo") ||
     msg.includes("Invalid URL")
   ) {
-    return "A URL em DATABASE_URL parece inválida ou o host do banco não foi encontrado. Copie a Connection String exata (postgresql://...) sem aspas.";
-  }
-  if (msg.includes("SCRAM-SHA-256-PLUS")) {
-    return "Falha de negociação TLS/SASL com o PostgreSQL. Remova '&channel_binding=require' da sua DATABASE_URL.";
+    return "A URL em DATABASE_URL parece inválida. Remova a variável DATABASE_URL incorreta para usar o banco integrado automático da Cloudflare ou corrija o link.";
   }
 
-  // Remove qualquer trecho que possa conter credenciais antes de retornar
   const msgSemCredenciais = msg.replace(
     /postgres(?:ql)?:\/\/[^\s"']+/gi,
     "postgresql://***"
