@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/db";
+import { db, diagnosticarErroBanco } from "@/db";
 import { operadores } from "@/db/schema";
 import { garantirDadosIniciais } from "@/lib/seed-estoque";
 import {
@@ -62,11 +62,12 @@ export async function POST(request: NextRequest) {
       codigoAcesso = `OP-${numCodigo}`;
     }
 
+    const senhaHash = await gerarHashSenha(senha);
     const [novo] = await db
       .insert(operadores)
       .values({
         nome,
-        senhaHash: gerarHashSenha(senha),
+        senhaHash,
         cargo,
         codigoAcesso,
         ativo: true,
@@ -88,7 +89,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Erro em POST /api/auth/registrar:", error);
     return NextResponse.json(
-      { error: "Erro ao criar conta de usuário." },
+      { error: diagnosticarErroBanco(error) },
       { status: 500 }
     );
   }

@@ -19,6 +19,7 @@ import {
 
 interface TelaLoginProps {
   onAutenticado: (usuario: UsuarioSessao) => void;
+  avisoBancoInicial?: string | null;
 }
 
 const CONTAS_EXEMPLO = [
@@ -27,7 +28,10 @@ const CONTAS_EXEMPLO = [
   { nome: "Marcos Vinícius", cargo: "Almoxarifado", senhaPadrao: "1234" },
 ];
 
-export default function TelaLogin({ onAutenticado }: TelaLoginProps) {
+export default function TelaLogin({
+  onAutenticado,
+  avisoBancoInicial,
+}: TelaLoginProps) {
   const [modo, setModo] = useState<"LOGIN" | "CADASTRO">("LOGIN");
   const [nome, setNome] = useState("");
   const [senha, setSenha] = useState("");
@@ -142,8 +146,17 @@ export default function TelaLogin({ onAutenticado }: TelaLoginProps) {
             </button>
           </div>
 
+          {avisoBancoInicial && !erro && (
+            <div className="rounded-xl bg-[#332018] border border-[#fbbf24]/50 px-3.5 py-2.5 text-xs font-medium text-[#fde68a] leading-relaxed">
+              <strong className="block font-bold mb-0.5">
+                ⚠ Atenção na configuração do banco:
+              </strong>
+              {avisoBancoInicial}
+            </div>
+          )}
+
           {erro && (
-            <div className="rounded-xl bg-[#381328] border border-[#fb7185]/50 px-3.5 py-2.5 text-xs font-semibold text-[#fecdd3]">
+            <div className="rounded-xl bg-[#381328] border border-[#fb7185]/50 px-3.5 py-2.5 text-xs font-semibold text-[#fecdd3] leading-relaxed">
               {erro}
             </div>
           )}

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { diagnosticarErroBanco } from "@/db";
 import { garantirDadosIniciais } from "@/lib/seed-estoque";
 import {
   criarTokenSessao,
@@ -19,6 +20,7 @@ export async function GET() {
         autenticado: false,
         usuario: null,
         token: null,
+        avisoBanco: null,
       });
     }
 
@@ -29,14 +31,17 @@ export async function GET() {
       autenticado: true,
       usuario,
       token: tokenRenovado,
+      avisoBanco: null,
     });
     resposta.cookies.set(NOME_COOKIE_SESSAO, tokenRenovado, opcoesCookie);
     return resposta;
   } catch (error) {
     console.error("Erro em GET /api/auth/me:", error);
-    return NextResponse.json(
-      { autenticado: false, usuario: null, token: null },
-      { status: 500 }
-    );
+    return NextResponse.json({
+      autenticado: false,
+      usuario: null,
+      token: null,
+      avisoBanco: diagnosticarErroBanco(error),
+    });
   }
 }

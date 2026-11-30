@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/db";
+import { db, diagnosticarErroBanco } from "@/db";
 import { operadores } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { garantirDadosIniciais } from "@/lib/seed-estoque";
 import {
   criarTokenSessao,
+  gerarHashSenha,
   NOME_COOKIE_SESSAO,
   obterOpcoesCookieSessao,
   verificarSenha,
@@ -43,7 +45,11 @@ export async function POST(request: NextRequest) {
         op.codigoAcesso.trim().toLowerCase() === nomeInformado.toLowerCase()
     );
 
-    if (!candidato || !verificarSenha(senhaInformada, candidato.senhaHash)) {
+    const senhaCorreta = candidato
+      ? await verificarSenha(senhaInformada, candidato.senhaHash)
+      : false;
+
+    if (!candidato || !senhaCorreta) {
       return NextResponse.json(
         { error: "Nome de usuário ou senha incorretos." },
         { status: 401 }
@@ -55,6 +61,15 @@ export async function POST(request: NextRequest) {
         { error: "Este usuário está desativado no sistema." },
         { status: 403 }
       );
+    }
+
+    // Atualiza silenciosamente hashes legados scrypt para PBKDF2 Web Crypto
+    if (!candidato.senhaHash.startsWith("pbkdf2:")) {
+      const novoHash = await gerarHashSenha(senhaInformada);
+      await db
+        .update(operadores)
+        .set({ senhaHash: novoHash })
+        .where(eq(operadores.id, candidato.id));
     }
 
     const token = criarTokenSessao(candidato.id);
@@ -72,7 +87,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Erro em POST /api/auth/login:", error);
     return NextResponse.json(
-      { error: "Erro interno ao realizar login." },
+      { error: diagnosticarErroBanco(error) },
       { status: 500 }
     );
   }

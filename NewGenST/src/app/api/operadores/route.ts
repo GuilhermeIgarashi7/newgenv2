@@ -89,11 +89,12 @@ export async function POST(request: NextRequest) {
       codigoAcesso = `OP-${numCodigo}`;
     }
 
+    const senhaHash = await gerarHashSenha(senha);
     const [novo] = await db
       .insert(operadores)
       .values({
         nome,
-        senhaHash: gerarHashSenha(senha),
+        senhaHash,
         cargo,
         codigoAcesso,
         ativo: true,
@@ -140,7 +141,7 @@ export async function PATCH(request: NextRequest) {
           { status: 400 }
         );
       }
-      camposAtualizar.senhaHash = gerarHashSenha(body.novaSenha);
+      camposAtualizar.senhaHash = await gerarHashSenha(body.novaSenha);
     }
 
     const [atualizado] = await db

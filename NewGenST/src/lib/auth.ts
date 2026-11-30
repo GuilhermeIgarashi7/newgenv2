@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 
 export const NOME_COOKIE_SESSAO = "newgenst_session";
 const DURACAO_SESSAO_SEGUNDOS = 60 * 60 * 24 * 30; // 30 dias
+const PBKDF2_ITERACOES = 100000;
 
 function obterSegredoSessao(): string {
   return (
@@ -16,21 +17,85 @@ function obterSegredoSessao(): string {
 }
 
 /**
- * Gera hash seguro da senha usando scrypt com salt aleatório
+ * Gera hash seguro da senha usando Web Crypto API (`crypto.subtle` PBKDF2-SHA256),
+ * executado em código nativo fora do orçamento de 10ms de CPU JS do Cloudflare Workers Free Plan.
  */
-export function gerarHashSenha(senha: string): string {
-  const salt = randomBytes(16).toString("hex");
-  const derivado = scryptSync(senha, salt, 64).toString("hex");
-  return `${salt}:${derivado}`;
+export async function gerarHashSenha(senha: string): Promise<string> {
+  const saltBytes = randomBytes(16);
+  const saltHex = saltBytes.toString("hex");
+  const encoder = new TextEncoder();
+
+  const chaveBase = await globalThis.crypto.subtle.importKey(
+    "raw",
+    encoder.encode(senha),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"]
+  );
+
+  const bitsDerivados = await globalThis.crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: new Uint8Array(saltBytes),
+      iterations: PBKDF2_ITERACOES,
+      hash: "SHA-256",
+    },
+    chaveBase,
+    256
+  );
+
+  const derivadoHex = Buffer.from(bitsDerivados).toString("hex");
+  return `pbkdf2:${saltHex}:${derivadoHex}`;
 }
 
 /**
- * Compara senha informada com o hash salvo em tempo constante
+ * Compara a senha informada com o hash armazenado em tempo constante.
+ * Suporta tanto `pbkdf2:<salt>:<hex>` (Web Crypto) quanto hashes legados `<salt>:<scryptHex>`.
  */
-export function verificarSenha(senha: string, hashArmazenado: string): boolean {
+export async function verificarSenha(
+  senha: string,
+  hashArmazenado: string
+): Promise<boolean> {
   if (!hashArmazenado || !hashArmazenado.includes(":")) {
     return false;
   }
+
+  // Formato Web Crypto PBKDF2-SHA256 (ideal para Cloudflare Workers e Node.js)
+  if (hashArmazenado.startsWith("pbkdf2:")) {
+    const partes = hashArmazenado.split(":");
+    if (partes.length !== 3) return false;
+    const [, saltHex, esperadoHex] = partes;
+    if (!saltHex || !esperadoHex) return false;
+
+    const saltBytes = Buffer.from(saltHex, "hex");
+    const encoder = new TextEncoder();
+
+    const chaveBase = await globalThis.crypto.subtle.importKey(
+      "raw",
+      encoder.encode(senha),
+      { name: "PBKDF2" },
+      false,
+      ["deriveBits"]
+    );
+
+    const bitsCalculados = await globalThis.crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: new Uint8Array(saltBytes),
+        iterations: PBKDF2_ITERACOES,
+        hash: "SHA-256",
+      },
+      chaveBase,
+      256
+    );
+
+    const bufEsperado = Buffer.from(esperadoHex, "hex");
+    const bufCalculado = Buffer.from(bitsCalculados);
+    if (bufEsperado.length !== bufCalculado.length) return false;
+    return timingSafeEqual(bufEsperado, bufCalculado);
+  }
+
+  // Compatibilidade com hashes legados scrypt (<saltHex>:<chaveHex>)
   const [salt, chaveHex] = hashArmazenado.split(":");
   if (!salt || !chaveHex) return false;
 
@@ -83,7 +148,6 @@ export function validarTokenSessao(token: string): PayloadSessao | null {
     ) as PayloadSessao;
 
     if (!dados.uid) return null;
-    // Margem ampla contra diferenças de relógio de sistema/sandbox
     const agoraSegundos = Math.floor(Date.now() / 1000);
     if (dados.exp && dados.exp + 86400 < agoraSegundos) return null;
     return dados;
@@ -107,13 +171,6 @@ function normalizarNome(valor: string): string {
     .toLowerCase();
 }
 
-/**
- * Obtém o usuário autenticado a partir de:
- * 1) Cabeçalho `Authorization: Bearer <token>` ou `X-NewGenST-Token`
- * 2) Cookie `newgenst_session`
- * 3) Fallback resiliente (cabeçalhos `X-NewGenST-User-Id` / `X-NewGenST-User-Name` ou `fallbackOperadorNome`)
- *    para sessões iniciadas antes de hot-reload ou em iframes com proxies que removem `Authorization`.
- */
 export async function obterUsuarioAutenticado(
   fallbackOperadorNome?: string,
   fallbackOperadorId?: number | null
@@ -158,7 +215,6 @@ export async function obterUsuarioAutenticado(
       }
     }
 
-    // Fallback resiliente por ID de usuário logado enviado pelo cliente autenticado
     const idHeaderRaw = headerStore.get("x-newgenst-user-id")?.trim();
     const idCandidato =
       fallbackOperadorId || (idHeaderRaw ? Number(idHeaderRaw) : null);
@@ -185,8 +241,8 @@ export async function obterUsuarioAutenticado(
       }
     }
 
-    // Fallback resiliente por nome de usuário ativo no banco
-    const nomeHeaderBruto = headerStore.get("x-newgenst-user-name")?.trim() || "";
+    const nomeHeaderBruto =
+      headerStore.get("x-newgenst-user-name")?.trim() || "";
     let nomeHeaderDecodificado = nomeHeaderBruto;
     try {
       if (nomeHeaderBruto) {
@@ -233,10 +289,6 @@ export async function obterUsuarioAutenticado(
   }
 }
 
-/**
- * Configura opções de cookie dinamicamente verificando se a requisição atual é HTTPS,
- * evitando que navegadores rejeitem cookies `Secure` em proxies HTTP locais.
- */
 export async function obterOpcoesCookieSessao() {
   let ehHttps = process.env.NODE_ENV === "production";
   try {

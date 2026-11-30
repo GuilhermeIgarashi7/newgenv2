@@ -159,7 +159,7 @@ export async function garantirDadosIniciais(): Promise<void> {
         .from(operadores);
 
       if (totalOp === 0) {
-        const hashPadrao = gerarHashSenha("1234");
+        const hashPadrao = await gerarHashSenha("1234");
         await db.insert(operadores).values([
           {
             nome: "Carlos Mendes",
@@ -190,7 +190,7 @@ export async function garantirDadosIniciais(): Promise<void> {
           .from(operadores)
           .where(eq(operadores.senhaHash, ""));
         if (semSenha.length > 0) {
-          const hashPadrao = gerarHashSenha("1234");
+          const hashPadrao = await gerarHashSenha("1234");
           for (const op of semSenha) {
             await db
               .update(operadores)

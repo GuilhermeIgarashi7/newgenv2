@@ -82,6 +82,7 @@ export default function EstoqueApp() {
   const [usuarioLogado, setUsuarioLogado] = useState<UsuarioSessao | null>(
     null
   );
+  const [avisoBancoLogin, setAvisoBancoLogin] = useState<string | null>(null);
   const [verificandoSessao, setVerificandoSessao] = useState(true);
   const [operadores, setOperadores] = useState<OperadorDetalhe[]>([]);
   const operadorAtivo = usuarioLogado?.nome ?? "";
@@ -332,7 +333,12 @@ export default function EstoqueApp() {
         const resp = await apiFetch("/api/auth/me");
         if (resp.ok) {
           const json = await resp.json();
+          if (ativo && json.avisoBanco) {
+            setAvisoBancoLogin(String(json.avisoBanco));
+            return;
+          }
           if (ativo && json.autenticado && json.usuario) {
+            setAvisoBancoLogin(null);
             if (json.token) {
               salvarTokenSessaoCliente(json.token);
             }
@@ -1303,7 +1309,9 @@ export default function EstoqueApp() {
   if (!usuarioLogado) {
     return (
       <TelaLogin
+        avisoBancoInicial={avisoBancoLogin}
         onAutenticado={async (usuario) => {
+          setAvisoBancoLogin(null);
           salvarUsuarioSessaoCliente(usuario);
           setUsuarioLogado(usuario);
           setCarregandoInicial(true);
