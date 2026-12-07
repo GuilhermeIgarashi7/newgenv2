@@ -7,9 +7,12 @@ import {
   movimentacoes,
   retiradasDispositivos,
 } from "@/db/schema";
-import { desc, inArray } from "drizzle-orm";
+import { asc, desc, inArray } from "drizzle-orm";
 import { garantirDadosIniciais } from "@/lib/seed-estoque";
-import { calcularStatusValidade } from "@/lib/estoque-domain";
+import {
+  calcularStatusEstoque,
+  calcularStatusValidade,
+} from "@/lib/estoque-domain";
 import { obterUsuarioAutenticado } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -22,16 +25,33 @@ export async function GET() {
       .select()
       .from(confirmacoesEtapas)
       .orderBy(desc(confirmacoesEtapas.confirmadoEm))
-      .limit(80);
+      .limit(120);
 
-    const todosBancos = await db.select().from(bancosItens);
-    const mapaBancos = new Map(todosBancos.map((b) => [b.id, b]));
+    const todosBancos = await db
+      .select({
+        id: bancosItens.id,
+        codigoBanco: bancosItens.codigoBanco,
+        nome: bancosItens.nome,
+        codigoBarras: bancosItens.codigoBarras,
+        unidade: bancosItens.unidade,
+        quantidade: bancosItens.quantidade,
+        estoqueMinimo: bancosItens.estoqueMinimo,
+      })
+      .from(bancosItens)
+      .orderBy(asc(bancosItens.nome));
+
+    const bancosResumo = todosBancos.map((b) => ({
+      ...b,
+      statusEstoque: calcularStatusEstoque(b.quantidade, b.estoqueMinimo),
+    }));
+
+    const mapaBancos = new Map(bancosResumo.map((b) => [b.id, b]));
 
     const movs = await db
       .select()
       .from(movimentacoes)
       .orderBy(desc(movimentacoes.data))
-      .limit(100);
+      .limit(1000);
 
     const movimentacoesEnriquecidas = movs.map((m) => {
       const banco = mapaBancos.get(m.bancoItemId);
@@ -47,7 +67,7 @@ export async function GET() {
       .select()
       .from(retiradasDispositivos)
       .orderBy(desc(retiradasDispositivos.dataHoraRetirada))
-      .limit(120);
+      .limit(1000);
 
     const retiradasEnriquecidas = retiradasRaw.map((r) => {
       const banco = mapaBancos.get(r.bancoItemId);
@@ -83,6 +103,7 @@ export async function GET() {
       .sort((a, b) => (a.diasRestantes ?? 999) - (b.diasRestantes ?? 999));
 
     return NextResponse.json({
+      bancos: bancosResumo,
       confirmacoes,
       movimentacoes: movimentacoesEnriquecidas,
       retiradas: retiradasEnriquecidas,

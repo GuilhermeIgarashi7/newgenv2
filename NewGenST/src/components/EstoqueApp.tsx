@@ -1399,7 +1399,11 @@ export default function EstoqueApp() {
       )}
 
       {/* CONTEÚDO CENTRAL */}
-      <main className="max-w-2xl mx-auto p-4">
+      <main
+        className={`${
+          abaAtiva === "relatorios" ? "max-w-4xl" : "max-w-2xl"
+        } mx-auto p-4 transition-all`}
+      >
         {abaAtiva === "inicio" || abaAtiva === "produtos" ? (
           <>
             {telaConteudo === "LISTA" && (

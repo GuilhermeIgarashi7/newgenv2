@@ -8,13 +8,16 @@ import {
 import { apiFetch } from "@/lib/client-api";
 import type {
   AlertaValidadeItem,
+  BancoRelatorioResumo,
   ConfirmacaoAlteracaoDetalhe,
   MovimentacaoDetalhe,
   RetiradaDispositivoDetalhe,
 } from "@/types/estoque";
+import GraficosCurvaAbc from "./GraficosCurvaAbc";
 import {
   AlertTriangle,
   ArrowLeftRight,
+  BarChart3,
   CalendarClock,
   History,
   RefreshCw,
@@ -29,9 +32,10 @@ export default function AbaRelatorios({
   onAbrirBancoDireto,
 }: AbaRelatoriosProps) {
   const [subAba, setSubAba] = useState<
-    "RETIRADAS" | "MOVIMENTACOES" | "VALIDADES" | "CONFIRMACOES"
-  >("RETIRADAS");
+    "CURVA_ABC" | "RETIRADAS" | "MOVIMENTACOES" | "VALIDADES" | "CONFIRMACOES"
+  >("CURVA_ABC");
   const [carregando, setCarregando] = useState(true);
+  const [bancos, setBancos] = useState<BancoRelatorioResumo[]>([]);
   const [confirmacoes, setConfirmacoes] = useState<
     ConfirmacaoAlteracaoDetalhe[]
   >([]);
@@ -47,6 +51,7 @@ export default function AbaRelatorios({
       const resp = await apiFetch("/api/confirmacoes");
       if (resp.ok) {
         const json = await resp.json();
+        setBancos(json.bancos || []);
         setConfirmacoes(json.confirmacoes || []);
         setMovimentacoes(json.movimentacoes || []);
         setRetiradas(json.retiradas || []);
@@ -66,11 +71,11 @@ export default function AbaRelatorios({
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-[#f6f3ff]">
-            Relatórios NewGenST
+            Relatórios &amp; Curva ABC — NewGenST
           </h2>
           <p className="text-xs text-[#b5a4d9]">
-            Histórico de retiradas e devoluções com data/hora, movimentações e
-            auditoria.
+            Gráficos de Curva ABC por Utilização, retiradas com data/hora,
+            movimentações e auditoria.
           </p>
         </div>
 
@@ -86,8 +91,21 @@ export default function AbaRelatorios({
         </button>
       </div>
 
-      {/* Sub-abas */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl bg-[#211738] border border-[#3a2961] p-1.5">
+      {/* Sub-abas (5 abas incluindo Curva ABC em destaque) */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 rounded-2xl bg-[#211738] border border-[#3a2961] p-1.5">
+        <button
+          type="button"
+          onClick={() => setSubAba("CURVA_ABC")}
+          className={`col-span-2 sm:col-span-1 py-2.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+            subAba === "CURVA_ABC"
+              ? "bg-[#7c3aed] text-white shadow-sm"
+              : "text-[#e9d5ff] hover:text-white bg-[#2a1d47]/50 sm:bg-transparent"
+          }`}
+        >
+          <BarChart3 className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">Curva ABC</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setSubAba("RETIRADAS")}
@@ -130,7 +148,7 @@ export default function AbaRelatorios({
         <button
           type="button"
           onClick={() => setSubAba("CONFIRMACOES")}
-          className={`py-2.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+          className={`col-span-2 sm:col-span-1 py-2.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
             subAba === "CONFIRMACOES"
               ? "bg-[#7c3aed] text-white"
               : "text-[#b5a4d9] hover:text-white"
@@ -143,8 +161,15 @@ export default function AbaRelatorios({
 
       {carregando ? (
         <div className="rounded-2xl bg-[#211738] border border-[#3a2961] p-8 text-center text-sm text-[#b5a4d9]">
-          Carregando registros...
+          Carregando gráficos e registros...
         </div>
+      ) : subAba === "CURVA_ABC" ? (
+        <GraficosCurvaAbc
+          bancos={bancos}
+          retiradas={retiradas}
+          movimentacoes={movimentacoes}
+          onAbrirBancoDireto={onAbrirBancoDireto}
+        />
       ) : subAba === "RETIRADAS" ? (
         <div className="space-y-2.5">
           {retiradas.length === 0 ? (

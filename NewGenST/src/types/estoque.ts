@@ -128,6 +128,17 @@ export interface AlertaValidadeItem extends ItemIndividualDetalhe {
   diasRestantes: number | null;
 }
 
+export interface BancoRelatorioResumo {
+  id: number;
+  codigoBanco: string;
+  nome: string;
+  codigoBarras: string;
+  unidade: string;
+  quantidade: number;
+  estoqueMinimo: number;
+  statusEstoque: StatusEstoque;
+}
+
 export interface OperadorDetalhe {
   id: number;
   nome: string;
