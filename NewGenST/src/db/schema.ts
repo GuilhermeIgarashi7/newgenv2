@@ -133,9 +133,10 @@ export const confirmacoesEtapas = pgTable("confirmacoes_etapas", {
 export const operadores = pgTable("operadores", {
   id: serial("id").primaryKey(),
   nome: varchar("nome", { length: 120 }).notNull(),
-  senhaHash: varchar("senha_hash", { length: 255 }).default("").notNull(),
+  senhaHash: text("senha_hash").default("").notNull(),
   cargo: varchar("cargo", { length: 80 }).default("Almoxarife").notNull(),
   codigoAcesso: varchar("codigo_acesso", { length: 40 }).notNull(),
+  isAdmin: boolean("is_admin").default(false).notNull(),
   ativo: boolean("ativo").default(true).notNull(),
   criadoEm: timestamp("criado_em").defaultNow().notNull(),
 });

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { itensIndividuais } from "@/db/schema";
 import { and, eq, ne } from "drizzle-orm";
+import { obterUsuarioAutenticado } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +10,10 @@ type ContextParams = { params: Promise<{ itemId: string }> };
 
 export async function PATCH(request: NextRequest, context: ContextParams) {
   try {
+    const usuarioLogado = await obterUsuarioAutenticado();
+    if (!usuarioLogado) {
+      return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    }
     const { itemId } = await context.params;
     const id = Number(itemId);
     const body = await request.json();

@@ -10,11 +10,9 @@ import {
   Eye,
   EyeOff,
   KeyRound,
-  LogIn,
+  Lock,
   ShieldCheck,
   User,
-  UserPlus,
-  Briefcase,
 } from "lucide-react";
 
 interface TelaLoginProps {
@@ -22,20 +20,12 @@ interface TelaLoginProps {
   avisoBancoInicial?: string | null;
 }
 
-const CONTAS_EXEMPLO = [
-  { nome: "Carlos Mendes", cargo: "Supervisor", senhaPadrao: "1234" },
-  { nome: "Ana Paula Rocha", cargo: "Conferente", senhaPadrao: "1234" },
-  { nome: "Marcos Vinícius", cargo: "Almoxarifado", senhaPadrao: "1234" },
-];
-
 export default function TelaLogin({
   onAutenticado,
   avisoBancoInicial,
 }: TelaLoginProps) {
-  const [modo, setModo] = useState<"LOGIN" | "CADASTRO">("LOGIN");
   const [nome, setNome] = useState("");
   const [senha, setSenha] = useState("");
-  const [cargo, setCargo] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
@@ -45,27 +35,16 @@ export default function TelaLogin({
     setErro("");
 
     if (!nome.trim() || !senha) {
-      setErro("Preencha o nome do usuário e a senha.");
+      setErro("Preencha o nome de usuário e a senha.");
       return;
     }
 
     setCarregando(true);
     try {
-      const rota =
-        modo === "LOGIN" ? "/api/auth/login" : "/api/auth/registrar";
-      const payload =
-        modo === "LOGIN"
-          ? { nome: nome.trim(), senha }
-          : {
-              nome: nome.trim(),
-              senha,
-              cargo: cargo.trim() || "Operador",
-            };
-
-      const resp = await fetch(rota, {
+      const resp = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ nome: nome.trim(), senha }),
       });
 
       const json = await resp.json();
@@ -102,48 +81,22 @@ export default function TelaLogin({
           <h1 className="text-2xl font-extrabold tracking-wide bg-gradient-to-r from-[#ffffff] via-[#e9d5ff] to-[#c084fc] bg-clip-text text-transparent">
             NewGenST
           </h1>
-          <p className="text-xs text-[#b5a4d9] max-w-xs mx-auto leading-relaxed">
-            Entre com seu <strong>nome e senha</strong>. Toda retirada de
-            produto ou dispositivo ficará registrada automaticamente sob sua
-            responsabilidade.
-          </p>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#211738] border border-[#4c357d] text-[10px] font-mono uppercase tracking-wider text-[#d8b4fe]">
+            <Lock className="h-3 w-3 text-[#c084fc]" />
+            Criptografia AES-256-GCM · PBKDF2-SHA-512
+          </div>
         </div>
 
-        {/* Card de Login / Cadastro */}
+        {/* Card de Login Protegido */}
         <div className="rounded-2xl bg-[#211738] border border-[#3a2961] p-5 sm:p-6 shadow-2xl space-y-4">
-          {/* Alternador Entrar vs Criar Conta */}
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#140e22] border border-[#3a2961] p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setModo("LOGIN");
-                setErro("");
-              }}
-              className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                modo === "LOGIN"
-                  ? "bg-[#7c3aed] text-white shadow-sm"
-                  : "text-[#b5a4d9] hover:text-white"
-              }`}
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              <span>Entrar</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setModo("CADASTRO");
-                setErro("");
-              }}
-              className={`py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                modo === "CADASTRO"
-                  ? "bg-[#7c3aed] text-white shadow-sm"
-                  : "text-[#b5a4d9] hover:text-white"
-              }`}
-            >
-              <UserPlus className="h-3.5 w-3.5" />
-              <span>Criar Usuário</span>
-            </button>
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-[#f6f3ff]">
+              Acesso Autenticado ao Sistema
+            </h2>
+            <p className="text-xs text-[#b5a4d9] leading-relaxed">
+              Entre com suas credenciais. Toda retirada de material ou
+              dispositivo ficará vinculada ao seu usuário autenticado.
+            </p>
           </div>
 
           {avisoBancoInicial && !erro && (
@@ -167,7 +120,7 @@ export default function TelaLogin({
                 htmlFor="inputLoginNome"
                 className="block text-[11px] uppercase tracking-wider text-[#b5a4d9] mb-1.5"
               >
-                Nome do usuário *
+                Usuário ou código de acesso *
               </label>
               <div className="campo-estoque flex items-center gap-2.5">
                 <User className="h-4 w-4 text-[#c084fc] shrink-0" />
@@ -179,31 +132,10 @@ export default function TelaLogin({
                   autoComplete="username"
                   value={nome}
                   onChange={(e) => setNome(e.target.value)}
-                  placeholder="Ex.: Carlos Mendes ou seu nome"
+                  placeholder="Ex.: ADM SENAI ou nome do operador"
                 />
               </div>
             </div>
-
-            {modo === "CADASTRO" && (
-              <div>
-                <label
-                  htmlFor="inputLoginCargo"
-                  className="block text-[11px] uppercase tracking-wider text-[#b5a4d9] mb-1.5"
-                >
-                  Cargo / Setor (opcional)
-                </label>
-                <div className="campo-estoque flex items-center gap-2.5">
-                  <Briefcase className="h-4 w-4 text-[#c084fc] shrink-0" />
-                  <input
-                    id="inputLoginCargo"
-                    type="text"
-                    value={cargo}
-                    onChange={(e) => setCargo(e.target.value)}
-                    placeholder="Ex.: Técnico de Campo, Expedição..."
-                  />
-                </div>
-              </div>
-            )}
 
             <div>
               <label
@@ -218,16 +150,10 @@ export default function TelaLogin({
                   id="inputLoginSenha"
                   type={mostrarSenha ? "text" : "password"}
                   required
-                  autoComplete={
-                    modo === "LOGIN" ? "current-password" : "new-password"
-                  }
+                  autoComplete="current-password"
                   value={senha}
                   onChange={(e) => setSenha(e.target.value)}
-                  placeholder={
-                    modo === "LOGIN"
-                      ? "Digite sua senha"
-                      : "Crie uma senha (mín. 3 dígitos)"
-                  }
+                  placeholder="Digite sua senha criptografada"
                 />
                 <button
                   type="button"
@@ -251,40 +177,19 @@ export default function TelaLogin({
             >
               <ShieldCheck className="h-4 w-4" />
               <span>
-                {carregando
-                  ? "Autenticando..."
-                  : modo === "LOGIN"
-                    ? "Entrar no NewGenST"
-                    : "Cadastrar e Entrar"}
+                {carregando ? "Verificando criptografia..." : "Entrar no NewGenST"}
               </span>
             </button>
           </form>
 
-          {/* Dica rápida de contas iniciais para teste imediato */}
-          {modo === "LOGIN" && (
-            <div className="pt-3 border-t border-[#3a2961] space-y-2">
-              <span className="block text-[10px] uppercase tracking-wider text-[#b5a4d9]">
-                Acesso rápido de demonstração (senha padrão:{" "}
-                <strong className="font-mono text-[#e9d5ff]">1234</strong>):
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {CONTAS_EXEMPLO.map((c) => (
-                  <button
-                    key={c.nome}
-                    type="button"
-                    onClick={() => {
-                      setNome(c.nome);
-                      setSenha(c.senhaPadrao);
-                      setErro("");
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-[#2a1e47] hover:bg-[#38285c] border border-[#493478] text-[11px] text-[#e9d5ff] cursor-pointer transition-colors"
-                  >
-                    {c.nome}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <div className="pt-3 border-t border-[#3a2961] flex items-start gap-2.5 text-[11px] text-[#b5a4d9] leading-relaxed">
+            <Lock className="h-4 w-4 text-[#c084fc] shrink-0 mt-0.5" />
+            <span>
+              O auto-cadastro público está bloqueado por segurança. Novos
+              usuários somente podem ser criados pela conta administrativa{" "}
+              <strong className="text-[#e9d5ff]">ADM SENAI</strong>.
+            </span>
+          </div>
         </div>
       </div>
     </div>

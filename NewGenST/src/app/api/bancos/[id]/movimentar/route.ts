@@ -18,9 +18,7 @@ export async function POST(request: NextRequest, context: ContextParams) {
     const bancoId = Number(id);
     const body = await request.json();
 
-    const usuarioLogado = await obterUsuarioAutenticado(
-      String(body.operador ?? "").trim()
-    );
+    const usuarioLogado = await obterUsuarioAutenticado();
     if (!usuarioLogado) {
       return NextResponse.json(
         { error: "Faça login com seu nome e senha para movimentar o estoque." },

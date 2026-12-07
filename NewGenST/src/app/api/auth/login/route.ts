@@ -5,9 +5,13 @@ import { eq } from "drizzle-orm";
 import { garantirDadosIniciais } from "@/lib/seed-estoque";
 import {
   criarTokenSessao,
+  ehNomeAdmSenai,
   gerarHashSenha,
   NOME_COOKIE_SESSAO,
   obterOpcoesCookieSessao,
+  precisaAtualizarHashSenha,
+  registrarResultadoLogin,
+  verificarBloqueioForcaBruta,
   verificarSenha,
 } from "@/lib/auth";
 
@@ -36,8 +40,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const todosOperadores = await db.select().from(operadores);
+    const ipCliente =
+      request.headers.get("cf-connecting-ip") ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "ip-local";
     const chaveBusca = normalizarIdentificador(nomeInformado);
+    const chaveRateLimit = `${ipCliente}:${chaveBusca}`;
+
+    const bloqueio = verificarBloqueioForcaBruta(chaveRateLimit);
+    if (bloqueio.bloqueado) {
+      return NextResponse.json(
+        {
+          error: `Muitas tentativas incorretas. Aguarde ${bloqueio.segundosRestantes}s antes de tentar novamente.`,
+        },
+        { status: 429 }
+      );
+    }
+
+    const todosOperadores = await db.select().from(operadores);
 
     const candidato = todosOperadores.find(
       (op) =>
@@ -50,6 +70,7 @@ export async function POST(request: NextRequest) {
       : false;
 
     if (!candidato || !senhaCorreta) {
+      registrarResultadoLogin(chaveRateLimit, false);
       return NextResponse.json(
         { error: "Nome de usuário ou senha incorretos." },
         { status: 401 }
@@ -58,27 +79,33 @@ export async function POST(request: NextRequest) {
 
     if (!candidato.ativo) {
       return NextResponse.json(
-        { error: "Este usuário está desativado no sistema." },
+        {
+          error:
+            "Este usuário está bloqueado/desativado. Contate o ADM SENAI.",
+        },
         { status: 403 }
       );
     }
 
-    // Atualiza silenciosamente hashes legados scrypt para PBKDF2 Web Crypto
-    if (!candidato.senhaHash.startsWith("pbkdf2:")) {
-      const novoHash = await gerarHashSenha(senhaInformada);
+    registrarResultadoLogin(chaveRateLimit, true);
+
+    // Atualiza automaticamente hashes legados para o cofre AES-256-GCM + PBKDF2-SHA-512
+    if (precisaAtualizarHashSenha(candidato.senhaHash)) {
+      const novoHashCriptografado = await gerarHashSenha(senhaInformada);
       await db
         .update(operadores)
-        .set({ senhaHash: novoHash })
+        .set({ senhaHash: novoHashCriptografado })
         .where(eq(operadores.id, candidato.id));
     }
 
-    const token = criarTokenSessao(candidato.id);
+    const token = await criarTokenSessao(candidato.id);
     const opcoesCookie = await obterOpcoesCookieSessao();
     const usuario = {
       id: candidato.id,
       nome: candidato.nome,
       cargo: candidato.cargo,
       codigoAcesso: candidato.codigoAcesso,
+      isAdmin: Boolean(candidato.isAdmin) || ehNomeAdmSenai(candidato.nome),
     };
 
     const resposta = NextResponse.json({ usuario, token });

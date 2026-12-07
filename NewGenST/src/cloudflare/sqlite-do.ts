@@ -25,7 +25,7 @@ interface SqlStatementPayload {
   rowMode?: "array" | "object";
 }
 
-const COLUNAS_BOOLEANAS = new Set(["controla_lote", "ativo"]);
+const COLUNAS_BOOLEANAS = new Set(["controla_lote", "ativo", "is_admin"]);
 
 /**
  * Defaults das colunas do schema para traduzir `INSERT INTO "tabela" (...) VALUES (default, $1, ...)`
@@ -94,6 +94,7 @@ const DEFAULTS_POR_TABELA: Record<
     id: () => null,
     senha_hash: () => "",
     cargo: () => "Almoxarife",
+    is_admin: () => 0,
     ativo: () => 1,
     criado_em: () => new Date().toISOString(),
   },
@@ -101,7 +102,15 @@ const DEFAULTS_POR_TABELA: Record<
 
 function normalizarParametroSqlite(valor: unknown): unknown {
   if (typeof valor === "boolean") return valor ? 1 : 0;
-  if (valor instanceof Date) return valor.toISOString();
+  if (valor instanceof Date) {
+    return valor.toISOString().replace("T", " ").replace("Z", "");
+  }
+  if (
+    typeof valor === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(valor)
+  ) {
+    return valor.replace("T", " ").replace("Z", "");
+  }
   if (valor === undefined) return null;
   return valor;
 }
@@ -242,7 +251,7 @@ function traduzirPgParaSqlite(
     return { sql: "SELECT 1", params: [], ignorarExecucao: true };
   }
 
-  if (/^ALTER\s+TABLE\s+\w+\s+ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS/i.test(aparado)) {
+  if (/^ALTER\s+TABLE\s+\w+\s+ALTER\s+COLUMN\b/i.test(aparado)) {
     return { sql: "SELECT 1", params: [], ignorarExecucao: true };
   }
 
@@ -305,7 +314,63 @@ export class NewGenSTSqliteDO {
     this.state.storage.sql.exec("PRAGMA foreign_keys = ON;");
   }
 
+  private aplicarAlterAddColumnSeNecessario(sqlBruto: string): boolean {
+    const aparado = sqlBruto.trim().replace(/;$/, "");
+    const matchTabela = aparado.match(
+      /^ALTER\s+TABLE\s+"?(\w+)"?\s+([\s\S]+)$/i
+    );
+    if (
+      !matchTabela ||
+      !/ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS/i.test(matchTabela[2])
+    ) {
+      return false;
+    }
+
+    const tabela = matchTabela[1];
+    const resto = matchTabela[2];
+
+    const infoCursor = this.state.storage.sql.exec(
+      `PRAGMA table_info("${tabela}");`
+    );
+    const colunasExistentes = new Set(
+      infoCursor.toArray().map((r) => String(r.name ?? "").toLowerCase())
+    );
+
+    const clausulas = resto
+      .split(/,\s*(?=ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS)/i)
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    for (const clausula of clausulas) {
+      const mCol = clausula.match(
+        /^ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+"?(\w+)"?\s+([\s\S]+)$/i
+      );
+      if (!mCol) continue;
+      const nomeCol = mCol[1];
+      if (colunasExistentes.has(nomeCol.toLowerCase())) continue;
+
+      const defSqlite = mCol[2]
+        .replace(/\bDOUBLE\s+PRECISION\b/gi, "REAL")
+        .replace(/\bVARCHAR\s*\(\d+\)/gi, "TEXT")
+        .replace(/\bTIMESTAMP\b/gi, "TEXT")
+        .replace(/\bBOOLEAN\b/gi, "INTEGER")
+        .replace(/\bDEFAULT\s+false\b/gi, "DEFAULT 0")
+        .replace(/\bDEFAULT\s+true\b/gi, "DEFAULT 1");
+
+      this.state.storage.sql.exec(
+        `ALTER TABLE "${tabela}" ADD COLUMN "${nomeCol}" ${defSqlite};`
+      );
+      colunasExistentes.add(nomeCol.toLowerCase());
+    }
+
+    return true;
+  }
+
   private executarUnica(stmt: SqlStatementPayload) {
+    if (this.aplicarAlterAddColumnSeNecessario(stmt.sql)) {
+      return { rows: [], rowCount: 0 };
+    }
+
     const traduzido = traduzirPgParaSqlite(stmt.sql, stmt.params ?? []);
     if (traduzido.ignorarExecucao) {
       return { rows: [], rowCount: 0 };

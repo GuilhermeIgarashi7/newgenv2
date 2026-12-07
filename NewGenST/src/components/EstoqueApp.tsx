@@ -18,7 +18,6 @@ import {
 import {
   apiFetch,
   limparTokenSessaoCliente,
-  obterUsuarioSessaoCliente,
   salvarTokenSessaoCliente,
   salvarUsuarioSessaoCliente,
 } from "@/lib/client-api";
@@ -349,11 +348,10 @@ export default function EstoqueApp() {
           }
         }
 
-        // Restaura sessão salva localmente no navegador caso o cookie tenha sido limpo pelo iframe
-        const usuarioCache = obterUsuarioSessaoCliente();
-        if (ativo && usuarioCache) {
-          setUsuarioLogado(usuarioCache);
-          await Promise.all([carregarBancos(), carregarOperadores()]);
+        // Token ausente, expirado ou revogado: limpa armazenamento local e exige login autêntico
+        limparTokenSessaoCliente();
+        if (ativo) {
+          setUsuarioLogado(null);
         }
       } finally {
         if (ativo) setVerificandoSessao(false);
@@ -1348,9 +1346,16 @@ export default function EstoqueApp() {
                 title="Online"
               />
             </div>
-            <p className="text-[11px] text-[#b5a4d9] truncate">
-              Logado:{" "}
-              <strong className="text-[#f6f3ff]">{usuarioLogado.nome}</strong>
+            <p className="text-[11px] text-[#b5a4d9] truncate flex items-center gap-1.5">
+              <span>
+                Logado:{" "}
+                <strong className="text-[#f6f3ff]">{usuarioLogado.nome}</strong>
+              </span>
+              {usuarioLogado.isAdmin && (
+                <span className="px-1.5 py-0.2 rounded bg-[#fbbf24]/20 border border-[#fbbf24]/45 text-[9px] font-extrabold text-[#fde68a]">
+                  ADM
+                </span>
+              )}
             </p>
           </div>
 

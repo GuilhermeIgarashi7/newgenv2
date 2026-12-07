@@ -84,16 +84,14 @@ export function limparTokenSessaoCliente(): void {
 }
 
 /**
- * Wrapper de fetch que envia automaticamente o token assinado de autenticação
- * (Authorization + X-NewGenST-Token) e identificadores da sessão ativa,
- * eliminando qualquer erro de "Sessão Expirada" em iframes ou hot-reloads.
+ * Envia exclusivamente o token criptografado AES-256-GCM (Authorization Bearer + X-NewGenST-Token)
+ * e cookies HttpOnly, garantindo autenticidade criptográfica em todas as rotas.
  */
 export async function apiFetch(
   input: string,
   init: RequestInit = {}
 ): Promise<Response> {
   const token = obterTokenSessaoCliente();
-  const usuario = obterUsuarioSessaoCliente();
   const headersObj = new Headers(init.headers || {});
 
   if (token) {
@@ -101,11 +99,6 @@ export async function apiFetch(
       headersObj.set("Authorization", `Bearer ${token}`);
     }
     headersObj.set("X-NewGenST-Token", token);
-  }
-
-  if (usuario) {
-    headersObj.set("X-NewGenST-User-Id", String(usuario.id));
-    headersObj.set("X-NewGenST-User-Name", encodeURIComponent(usuario.nome));
   }
 
   return fetch(input, {

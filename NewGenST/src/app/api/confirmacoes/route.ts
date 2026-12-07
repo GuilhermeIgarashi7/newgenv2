@@ -121,9 +121,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const usuarioLogado = await obterUsuarioAutenticado(
-      String(body.operador ?? "").trim()
-    );
+    const usuarioLogado = await obterUsuarioAutenticado();
     if (!usuarioLogado) {
       return NextResponse.json(
         { error: "Sessão expirada. Faça login novamente." },

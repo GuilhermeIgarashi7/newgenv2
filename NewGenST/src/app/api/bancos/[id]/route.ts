@@ -8,6 +8,7 @@ import {
 } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { garantirDadosIniciais } from "@/lib/seed-estoque";
+import { obterUsuarioAutenticado } from "@/lib/auth";
 import {
   calcularStatusEstoque,
   calcularStatusValidade,
@@ -107,6 +108,10 @@ export async function GET(_request: NextRequest, context: ContextParams) {
 
 export async function PUT(request: NextRequest, context: ContextParams) {
   try {
+    const usuarioLogado = await obterUsuarioAutenticado();
+    if (!usuarioLogado) {
+      return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    }
     const { id } = await context.params;
     const bancoId = Number(id);
     const body = await request.json();
@@ -164,6 +169,10 @@ export async function PUT(request: NextRequest, context: ContextParams) {
 
 export async function DELETE(_request: NextRequest, context: ContextParams) {
   try {
+    const usuarioLogado = await obterUsuarioAutenticado();
+    if (!usuarioLogado) {
+      return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    }
     const { id } = await context.params;
     const bancoId = Number(id);
 

@@ -8,7 +8,12 @@ import {
   operadores,
 } from "@/db/schema";
 import { count, eq, sql } from "drizzle-orm";
-import { gerarHashSenha } from "./auth";
+import {
+  ehNomeAdmSenai,
+  gerarHashSenha,
+  NOME_CONTA_ADM_SENAI,
+  SENHA_INICIAL_ADM_SENAI,
+} from "./auth";
 
 function somarDiasDataISO(dias: number): string {
   const d = new Date();
@@ -129,9 +134,10 @@ async function garantirEstruturaTabelas(): Promise<void> {
     CREATE TABLE IF NOT EXISTS operadores (
       id SERIAL PRIMARY KEY,
       nome VARCHAR(120) NOT NULL,
-      senha_hash VARCHAR(255) NOT NULL DEFAULT '',
+      senha_hash TEXT NOT NULL DEFAULT '',
       cargo VARCHAR(80) NOT NULL DEFAULT 'Almoxarife',
       codigo_acesso VARCHAR(40) NOT NULL,
+      is_admin BOOLEAN NOT NULL DEFAULT false,
       ativo BOOLEAN NOT NULL DEFAULT true,
       criado_em TIMESTAMP NOT NULL DEFAULT now()
     );
@@ -139,7 +145,8 @@ async function garantirEstruturaTabelas(): Promise<void> {
 
   await db.execute(sql`
     ALTER TABLE operadores
-      ADD COLUMN IF NOT EXISTS senha_hash VARCHAR(255) NOT NULL DEFAULT '';
+      ADD COLUMN IF NOT EXISTS senha_hash TEXT NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT false;
   `);
 
   tabelasVerificadas = true;
@@ -154,41 +161,84 @@ export async function garantirDadosIniciais(): Promise<void> {
     try {
       await garantirEstruturaTabelas();
 
-      const [{ totalOp }] = await db
-        .select({ totalOp: count() })
-        .from(operadores);
+      const todosOperadores = await db.select().from(operadores);
 
-      if (totalOp === 0) {
-        const hashPadrao = await gerarHashSenha("1234");
+      if (todosOperadores.length === 0) {
+        const hashAdmSenai = await gerarHashSenha(SENHA_INICIAL_ADM_SENAI);
+        const hashOperadorPadrao = await gerarHashSenha("1234");
+
         await db.insert(operadores).values([
           {
+            nome: NOME_CONTA_ADM_SENAI,
+            senhaHash: hashAdmSenai,
+            cargo: "Administrador Geral SENAI",
+            codigoAcesso: "ADM-001",
+            isAdmin: true,
+            ativo: true,
+          },
+          {
             nome: "Carlos Mendes",
-            senhaHash: hashPadrao,
+            senhaHash: hashOperadorPadrao,
             cargo: "Supervisor de Estoque",
             codigoAcesso: "OP-101",
+            isAdmin: false,
             ativo: true,
           },
           {
             nome: "Ana Paula Rocha",
-            senhaHash: hashPadrao,
+            senhaHash: hashOperadorPadrao,
             cargo: "Conferente de Dispositivos",
             codigoAcesso: "OP-102",
+            isAdmin: false,
             ativo: true,
           },
           {
             nome: "Marcos Vinícius",
-            senhaHash: hashPadrao,
+            senhaHash: hashOperadorPadrao,
             cargo: "Auxiliar de Almoxarifado",
             codigoAcesso: "OP-103",
+            isAdmin: false,
             ativo: true,
           },
         ]);
       } else {
-        // Garante que usuários pré-existentes sem senha tenham a senha inicial "1234"
-        const semSenha = await db
-          .select()
-          .from(operadores)
-          .where(eq(operadores.senhaHash, ""));
+        // Garante que a conta ADM SENAI exista e tenha permissão administrativa ativa em bancos já existentes
+        const admExistente = todosOperadores.find((op) =>
+          ehNomeAdmSenai(op.nome)
+        );
+
+        if (!admExistente) {
+          const hashAdmSenai = await gerarHashSenha(SENHA_INICIAL_ADM_SENAI);
+          await db.insert(operadores).values({
+            nome: NOME_CONTA_ADM_SENAI,
+            senhaHash: hashAdmSenai,
+            cargo: "Administrador Geral SENAI",
+            codigoAcesso: "ADM-001",
+            isAdmin: true,
+            ativo: true,
+          });
+        } else if (
+          !admExistente.isAdmin ||
+          !admExistente.ativo ||
+          !admExistente.senhaHash
+        ) {
+          const novaHash = admExistente.senhaHash
+            ? admExistente.senhaHash
+            : await gerarHashSenha(SENHA_INICIAL_ADM_SENAI);
+          await db
+            .update(operadores)
+            .set({
+              isAdmin: true,
+              ativo: true,
+              senhaHash: novaHash,
+            })
+            .where(eq(operadores.id, admExistente.id));
+        }
+
+        // Garante que operadores pré-existentes sem senha recebam hash criptografado v2
+        const semSenha = todosOperadores.filter(
+          (op) => !op.senhaHash && !ehNomeAdmSenai(op.nome)
+        );
         if (semSenha.length > 0) {
           const hashPadrao = await gerarHashSenha("1234");
           for (const op of semSenha) {

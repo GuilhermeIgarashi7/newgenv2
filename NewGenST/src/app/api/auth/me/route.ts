@@ -24,7 +24,7 @@ export async function GET() {
       });
     }
 
-    const tokenRenovado = criarTokenSessao(usuario.id);
+    const tokenRenovado = await criarTokenSessao(usuario.id);
     const opcoesCookie = await obterOpcoesCookieSessao();
 
     const resposta = NextResponse.json({
