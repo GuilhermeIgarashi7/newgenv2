@@ -98,14 +98,16 @@ export async function POST(request: NextRequest) {
         .where(eq(operadores.id, candidato.id));
     }
 
-    const token = await criarTokenSessao(candidato.id);
+    const token = await criarTokenSessao(candidato.id, candidato.nome);
     const opcoesCookie = await obterOpcoesCookieSessao();
+    const ehRoot = ehNomeAdmSenai(candidato.nome);
     const usuario = {
       id: candidato.id,
       nome: candidato.nome,
       cargo: candidato.cargo,
       codigoAcesso: candidato.codigoAcesso,
-      isAdmin: Boolean(candidato.isAdmin) || ehNomeAdmSenai(candidato.nome),
+      isAdmin: Boolean(candidato.isAdmin) || ehRoot,
+      isRootAdmin: ehRoot,
     };
 
     const resposta = NextResponse.json({ usuario, token });

@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 interface TelaLoginProps {
-  onAutenticado: (usuario: UsuarioSessao) => void;
+  onAutenticado: (usuario: UsuarioSessao, token?: string) => void;
   avisoBancoInicial?: string | null;
 }
 
@@ -44,6 +44,7 @@ export default function TelaLogin({
       const resp = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ nome: nome.trim(), senha }),
       });
 
@@ -59,7 +60,7 @@ export default function TelaLogin({
       if (json.usuario) {
         salvarUsuarioSessaoCliente(json.usuario);
       }
-      onAutenticado(json.usuario);
+      onAutenticado(json.usuario, json.token);
     } catch {
       setErro("Falha de comunicação com o servidor.");
     } finally {

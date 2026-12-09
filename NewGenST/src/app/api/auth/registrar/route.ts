@@ -1,15 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { obterUsuarioAutenticado } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/**
- * O auto-cadastro público foi desativado por segurança.
- * Somente o administrador autenticado (ADM SENAI) pode criar novos usuários via /api/operadores.
- */
-export async function POST() {
-  const usuario = await obterUsuarioAutenticado();
-  if (!usuario || !usuario.isAdmin) {
+export async function POST(request: NextRequest) {
+  const usuario = await obterUsuarioAutenticado(request);
+  if (!usuario || !usuario.isRootAdmin) {
     return NextResponse.json(
       {
         error:

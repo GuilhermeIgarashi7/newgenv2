@@ -21,7 +21,6 @@ function obterSegredoMestre(): string {
     return envSecret;
   }
 
-  // Tenta ler também do contexto Cloudflare Workers caso definido como Secret lá
   try {
     const cfSimbolo = Symbol.for("__cloudflare-context__");
     const cfCtx = (globalThis as Record<symbol, unknown>)[cfSimbolo] as
@@ -32,13 +31,10 @@ function obterSegredoMestre(): string {
       return cfSecret.trim();
     }
   } catch {
-    // prossegue para derivação padrão
+    // prossegue para chave mestra padrão
   }
 
-  return (
-    process.env.DATABASE_URL?.trim() ||
-    "newgenst-senai-master-cryptographic-key-v2-2026"
-  );
+  return "newgenst-senai-master-cryptographic-key-v2-2026";
 }
 
 /**
@@ -93,12 +89,10 @@ async function aplicarPepperHmacSha512(senha: string): Promise<Uint8Array> {
  * 1) Pré-hash chaveado com Pepper secreto (HMAC-SHA-512)
  * 2) Derivação PBKDF2-HMAC-SHA-512 (100.000 iterações + Salt CSPRNG de 256 bits -> 512 bits)
  * 3) Blindagem autenticada em repouso com AES-256-GCM (IV de 96 bits + Tag de 128 bits)
- *
- * Formato armazenado: `encv2$100000$<saltB64Url>$<ivB64Url>$<cipherB64Url>`
  */
 export async function gerarHashSenha(senha: string): Promise<string> {
-  const saltBytes = randomBytes(32); // 256 bits CSPRNG
-  const ivBytes = randomBytes(12); // 96 bits GCM IV
+  const saltBytes = randomBytes(32);
+  const ivBytes = randomBytes(12);
 
   const senhaComPepper = await aplicarPepperHmacSha512(senha);
 
@@ -150,8 +144,6 @@ export function precisaAtualizarHashSenha(hashArmazenado: string): boolean {
 
 /**
  * Verifica a senha em tempo constante (`timingSafeEqual`).
- * Suporta o formato atual `encv2$...` (AES-256-GCM + PBKDF2-SHA-512 + Pepper)
- * e mantém compatibilidade de migração com formatos anteriores (`pbkdf2:...` e `scrypt`).
  */
 export async function verificarSenha(
   senha: string,
@@ -159,7 +151,6 @@ export async function verificarSenha(
 ): Promise<boolean> {
   if (!hashArmazenado) return false;
 
-  // 1. Formato v2: AES-256-GCM + PBKDF2-HMAC-SHA-512 + Pepper HMAC-SHA-512
   if (hashArmazenado.startsWith("encv2$")) {
     try {
       const partes = hashArmazenado.split("$");
@@ -213,11 +204,15 @@ export async function verificarSenha(
       if (bufEsperado.length !== bufCalculado.length) return false;
       return timingSafeEqual(bufEsperado, bufCalculado);
     } catch {
+      // Caso o hash tenha sido cifrado com segredo anterior (ex.: DATABASE_URL), tenta chave legada
+      const dbUrlLegada = process.env.DATABASE_URL?.trim();
+      if (dbUrlLegada) {
+        return verificarSenhaComSegredoLegado(senha, hashArmazenado, dbUrlLegada);
+      }
       return false;
     }
   }
 
-  // 2. Formato legado v1: `pbkdf2:<saltHex>:<hex>`
   if (hashArmazenado.startsWith("pbkdf2:")) {
     try {
       const partes = hashArmazenado.split(":");
@@ -256,7 +251,6 @@ export async function verificarSenha(
     }
   }
 
-  // 3. Formato legado v0: `<saltHex>:<scryptHex>`
   if (hashArmazenado.includes(":")) {
     try {
       const [salt, chaveHex] = hashArmazenado.split(":");
@@ -275,9 +269,95 @@ export async function verificarSenha(
   return false;
 }
 
-/**
- * Valida requisitos mínimos de complexidade para senhas novas.
- */
+async function verificarSenhaComSegredoLegado(
+  senha: string,
+  hashArmazenado: string,
+  segredoLegado: string
+): Promise<boolean> {
+  try {
+    const partes = hashArmazenado.split("$");
+    if (partes.length !== 5) return false;
+    const [, iterStr, saltB64, ivB64, cipherB64] = partes;
+    const iteracoes = Number(iterStr);
+    const encoder = new TextEncoder();
+
+    const ikm = await globalThis.crypto.subtle.importKey(
+      "raw",
+      encoder.encode(segredoLegado),
+      "HKDF",
+      false,
+      ["deriveKey"]
+    );
+
+    const chaveCofre = await globalThis.crypto.subtle.deriveKey(
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt: encoder.encode("newgenst-hkdf-static-domain-salt-v2"),
+        info: encoder.encode("newgenst:password-vault:aes-256-gcm:v2"),
+      },
+      ikm,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["decrypt"]
+    );
+
+    const chavePepper = await globalThis.crypto.subtle.deriveKey(
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        salt: encoder.encode("newgenst-hkdf-static-domain-salt-v2"),
+        info: encoder.encode("newgenst:pepper:hmac-sha512:v2"),
+      },
+      ikm,
+      { name: "HMAC", hash: "SHA-512", length: 512 },
+      false,
+      ["sign"]
+    );
+
+    const digestDecifrado = await globalThis.crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: new Uint8Array(Buffer.from(ivB64, "base64url")),
+        additionalData: AAD_SENHA_V2,
+      },
+      chaveCofre,
+      new Uint8Array(Buffer.from(cipherB64, "base64url"))
+    );
+
+    const pep = await globalThis.crypto.subtle.sign(
+      "HMAC",
+      chavePepper,
+      encoder.encode(senha)
+    );
+    const chavePbkdf2 = await globalThis.crypto.subtle.importKey(
+      "raw",
+      new Uint8Array(pep),
+      { name: "PBKDF2" },
+      false,
+      ["deriveBits"]
+    );
+
+    const bits = await globalThis.crypto.subtle.deriveBits(
+      {
+        name: "PBKDF2",
+        salt: new Uint8Array(Buffer.from(saltB64, "base64url")),
+        iterations: iteracoes,
+        hash: "SHA-512",
+      },
+      chavePbkdf2,
+      512
+    );
+
+    const bufEsp = Buffer.from(digestDecifrado);
+    const bufCalc = Buffer.from(bits);
+    if (bufEsp.length !== bufCalc.length) return false;
+    return timingSafeEqual(bufEsp, bufCalc);
+  } catch {
+    return false;
+  }
+}
+
 export function validarPoliticaSenha(senha: string): string | null {
   if (!senha || senha.length < 6) {
     return "A senha deve possuir no mínimo 6 caracteres.";
@@ -286,7 +366,7 @@ export function validarPoliticaSenha(senha: string): string | null {
 }
 
 // ============================================================================
-// PROTEÇÃO CONTRA FORÇA BRUTA NO LOGIN (Rate-Limit em Memória por Usuário/IP)
+// PROTEÇÃO CONTRA FORÇA BRUTA NO LOGIN
 // ============================================================================
 interface RegistroTentativas {
   falhas: number;
@@ -296,7 +376,7 @@ interface RegistroTentativas {
 
 const mapaTentativasLogin = new Map<string, RegistroTentativas>();
 const MAX_TENTATIVAS_LOGIN = 6;
-const TEMPO_BLOQUEIO_MS = 2 * 60 * 1000; // 2 minutos
+const TEMPO_BLOQUEIO_MS = 2 * 60 * 1000;
 
 export function verificarBloqueioForcaBruta(chaveCliente: string): {
   bloqueado: boolean;
@@ -352,19 +432,20 @@ export function registrarResultadoLogin(
 // ============================================================================
 interface PayloadSessao {
   uid: number;
+  uname?: string;
   iat: number;
   exp: number;
   jti: string;
 }
 
-/**
- * Gera um token de sessão opaco e criptografado com AES-256-GCM:
- * `v2.<ivBase64Url>.<ciphertextComTagBase64Url>`
- */
-export async function criarTokenSessao(usuarioId: number): Promise<string> {
+export async function criarTokenSessao(
+  usuarioId: number,
+  usuarioNome?: string
+): Promise<string> {
   const agora = Math.floor(Date.now() / 1000);
   const payload: PayloadSessao = {
     uid: usuarioId,
+    uname: usuarioNome,
     iat: agora,
     exp: agora + DURACAO_SESSAO_SEGUNDOS,
     jti: randomBytes(16).toString("hex"),
@@ -391,12 +472,39 @@ export async function criarTokenSessao(usuarioId: number): Promise<string> {
   return `v2.${Buffer.from(iv).toString("base64url")}.${Buffer.from(cifrado).toString("base64url")}`;
 }
 
+async function decifrarTokenV2ComChave(
+  ivB64: string,
+  cipherB64: string,
+  chaveSessao: CryptoKey
+): Promise<PayloadSessao | null> {
+  const iv = Buffer.from(ivB64, "base64url");
+  const cipher = Buffer.from(cipherB64, "base64url");
+
+  const decifrado = await globalThis.crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: new Uint8Array(iv),
+      additionalData: AAD_SESSAO_V2,
+    },
+    chaveSessao,
+    new Uint8Array(cipher)
+  );
+
+  const dados = JSON.parse(
+    new TextDecoder().decode(decifrado)
+  ) as PayloadSessao;
+
+  if (!dados.uid) return null;
+  const agoraSegundos = Math.floor(Date.now() / 1000);
+  if (dados.exp && dados.exp + 3600 < agoraSegundos) return null;
+  return dados;
+}
+
 export async function validarTokenSessao(
   token: string
-): Promise<{ uid: number; exp: number } | null> {
+): Promise<{ uid: number; uname?: string; exp: number } | null> {
   if (!token) return null;
 
-  // Token criptografado v2 (`v2.<iv>.<cipher>`)
   if (token.startsWith("v2.")) {
     const partes = token.split(".");
     if (partes.length !== 3) return null;
@@ -404,67 +512,97 @@ export async function validarTokenSessao(
     if (!ivB64 || !cipherB64) return null;
 
     try {
-      const iv = Buffer.from(ivB64, "base64url");
-      const cipher = Buffer.from(cipherB64, "base64url");
-
       const chaveSessao = await derivarChaveHkdf(
         "newgenst:session-token:aes-256-gcm:v2",
         { name: "AES-GCM", length: 256 },
         ["decrypt"]
       );
-
-      const decifrado = await globalThis.crypto.subtle.decrypt(
-        {
-          name: "AES-GCM",
-          iv: new Uint8Array(iv),
-          additionalData: AAD_SESSAO_V2,
-        },
-        chaveSessao,
-        new Uint8Array(cipher)
-      );
-
-      const dados = JSON.parse(
-        new TextDecoder().decode(decifrado)
-      ) as PayloadSessao;
-
-      if (!dados.uid) return null;
-      const agoraSegundos = Math.floor(Date.now() / 1000);
-      if (dados.exp && dados.exp + 3600 < agoraSegundos) return null;
-      return { uid: dados.uid, exp: dados.exp };
+      const dados = await decifrarTokenV2ComChave(ivB64, cipherB64, chaveSessao);
+      if (dados) {
+        return { uid: dados.uid, uname: dados.uname, exp: dados.exp };
+      }
     } catch {
+      // Tenta chave legada baseada em DATABASE_URL caso o token tenha sido emitido segundos antes da atualização
+      const dbUrlLegada = process.env.DATABASE_URL?.trim();
+      if (dbUrlLegada) {
+        try {
+          const enc = new TextEncoder();
+          const ikm = await globalThis.crypto.subtle.importKey(
+            "raw",
+            enc.encode(dbUrlLegada),
+            "HKDF",
+            false,
+            ["deriveKey"]
+          );
+          const chaveLegada = await globalThis.crypto.subtle.deriveKey(
+            {
+              name: "HKDF",
+              hash: "SHA-256",
+              salt: enc.encode("newgenst-hkdf-static-domain-salt-v2"),
+              info: enc.encode("newgenst:session-token:aes-256-gcm:v2"),
+            },
+            ikm,
+            { name: "AES-GCM", length: 256 },
+            false,
+            ["decrypt"]
+          );
+          const dadosLeg = await decifrarTokenV2ComChave(
+            ivB64,
+            cipherB64,
+            chaveLegada
+          );
+          if (dadosLeg) {
+            return {
+              uid: dadosLeg.uid,
+              uname: dadosLeg.uname,
+              exp: dadosLeg.exp,
+            };
+          }
+        } catch {
+          return null;
+        }
+      }
       return null;
     }
   }
 
-  // Compatibilidade temporária de leitura para tokens v1 assinados (`<payloadB64>.<hmac>`)
+  // Compatibilidade temporária para tokens v1 assinados
   if (token.includes(".")) {
     const [base64Payload, assinaturaRecebida] = token.split(".");
     if (!base64Payload || !assinaturaRecebida) return null;
 
-    try {
-      const assinaturaEsperada = createHmac("sha256", obterSegredoMestre())
-        .update(base64Payload)
-        .digest("base64url");
+    const segredosPossiveis = [
+      obterSegredoMestre(),
+      process.env.DATABASE_URL?.trim() || "",
+      "newgenst-chave-assinatura-sessao-2026",
+    ].filter(Boolean);
 
-      const bufRec = Buffer.from(assinaturaRecebida);
-      const bufEsp = Buffer.from(assinaturaEsperada);
-      if (
-        bufRec.length !== bufEsp.length ||
-        !timingSafeEqual(bufRec, bufEsp)
-      ) {
-        return null;
+    for (const seg of segredosPossiveis) {
+      try {
+        const assinaturaEsperada = createHmac("sha256", seg)
+          .update(base64Payload)
+          .digest("base64url");
+
+        const bufRec = Buffer.from(assinaturaRecebida);
+        const bufEsp = Buffer.from(assinaturaEsperada);
+        if (
+          bufRec.length === bufEsp.length &&
+          timingSafeEqual(bufRec, bufEsp)
+        ) {
+          const dados = JSON.parse(
+            Buffer.from(base64Payload, "base64url").toString("utf-8")
+          ) as { uid?: number; exp?: number };
+
+          if (dados.uid && dados.exp) {
+            const agoraSegundos = Math.floor(Date.now() / 1000);
+            if (dados.exp + 3600 >= agoraSegundos) {
+              return { uid: dados.uid, exp: dados.exp };
+            }
+          }
+        }
+      } catch {
+        // tenta próximo
       }
-
-      const dados = JSON.parse(
-        Buffer.from(base64Payload, "base64url").toString("utf-8")
-      ) as { uid?: number; exp?: number };
-
-      if (!dados.uid || !dados.exp) return null;
-      const agoraSegundos = Math.floor(Date.now() / 1000);
-      if (dados.exp + 3600 < agoraSegundos) return null;
-      return { uid: dados.uid, exp: dados.exp };
-    } catch {
-      return null;
     }
   }
 
@@ -477,43 +615,108 @@ export interface UsuarioAutenticado {
   cargo: string;
   codigoAcesso: string;
   isAdmin: boolean;
+  isRootAdmin: boolean;
+}
+
+function normalizarNomeComparacao(valor: string): string {
+  return valor
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toUpperCase();
 }
 
 export function ehNomeAdmSenai(nome: string): boolean {
-  return (
-    nome
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .trim()
-      .toUpperCase() === NOME_CONTA_ADM_SENAI
-  );
+  return normalizarNomeComparacao(nome) === NOME_CONTA_ADM_SENAI;
+}
+
+export function podeGerenciarProdutos(
+  usuario?: { isAdmin?: boolean; isRootAdmin?: boolean } | null
+): boolean {
+  return Boolean(usuario && (usuario.isRootAdmin || usuario.isAdmin));
+}
+
+export function podeAcessarAbaUsuarios(
+  usuario?: { isRootAdmin?: boolean } | null
+): boolean {
+  return Boolean(usuario && usuario.isRootAdmin);
 }
 
 /**
- * Obtém o usuário autenticado exigindo OBRIGATORIAMENTE um token criptográfico válido
- * (`Authorization: Bearer`, `X-NewGenST-Token` ou cookie `HttpOnly` `newgenst_session`).
- * Nenhum cabeçalho em texto puro sem assinatura/cifra é aceito.
+ * Valida o token criptografado AES-256-GCM recebido por QUALQUER canal disponível:
+ * 1) `tokenExtraBody` (`body.__sessionToken` em requisições JSON)
+ * 2) Query parameter `?_st=<token>` na URL da requisição (imune a proxies que removem headers/cookies)
+ * 3) Cabeçalhos `Authorization: Bearer` e `X-NewGenST-Token`
+ * 4) Cookie `HttpOnly` `newgenst_session`
  */
-export async function obterUsuarioAutenticado(): Promise<UsuarioAutenticado | null> {
+export async function obterUsuarioAutenticado(
+  request?: Request | null,
+  tokenExtraBody?: string | null
+): Promise<UsuarioAutenticado | null> {
   try {
+    const candidatos: string[] = [];
+
+    if (typeof tokenExtraBody === "string" && tokenExtraBody.trim()) {
+      candidatos.push(tokenExtraBody.trim());
+    }
+
+    if (request) {
+      try {
+        const urlObj = new URL(request.url);
+        const tokenQuery = urlObj.searchParams.get("_st")?.trim();
+        if (tokenQuery) candidatos.push(tokenQuery);
+      } catch {
+        // URL relativa ou inválida
+      }
+
+      const reqAuth = request.headers.get("authorization") || "";
+      if (reqAuth.startsWith("Bearer ")) {
+        candidatos.push(reqAuth.slice(7).trim());
+      }
+      const reqCustom = request.headers.get("x-newgenst-token")?.trim();
+      if (reqCustom) candidatos.push(reqCustom);
+    }
+
     const headerStore = await headers();
     const authHeader = headerStore.get("authorization") || "";
-    const tokenBearer = authHeader.startsWith("Bearer ")
-      ? authHeader.slice(7).trim()
-      : "";
-    const tokenCustom = headerStore.get("x-newgenst-token")?.trim() || "";
+    if (authHeader.startsWith("Bearer ")) {
+      candidatos.push(authHeader.slice(7).trim());
+    }
+    const tokenCustom = headerStore.get("x-newgenst-token")?.trim();
+    if (tokenCustom) {
+      candidatos.push(tokenCustom);
+    }
 
     const cookieStore = await cookies();
-    const tokenCookie = cookieStore.get(NOME_COOKIE_SESSAO)?.value || "";
+    const tokenCookie = cookieStore.get(NOME_COOKIE_SESSAO)?.value?.trim();
+    if (tokenCookie) {
+      candidatos.push(tokenCookie);
+    }
 
-    const candidatosToken = [tokenBearer, tokenCustom, tokenCookie].filter(
-      Boolean
-    );
+    // Remove duplicados preservando ordem de prioridade
+    const unicos = Array.from(new Set(candidatos.filter(Boolean)));
+    if (unicos.length === 0) return null;
 
-    for (const candidato of candidatosToken) {
+    for (const candidato of unicos) {
       const validado = await validarTokenSessao(candidato);
-      if (validado) {
-        const [op] = await db
+      if (!validado) continue;
+
+      let [op] = await db
+        .select({
+          id: operadores.id,
+          nome: operadores.nome,
+          cargo: operadores.cargo,
+          codigoAcesso: operadores.codigoAcesso,
+          isAdmin: operadores.isAdmin,
+          ativo: operadores.ativo,
+        })
+        .from(operadores)
+        .where(eq(operadores.id, validado.uid));
+
+      // Se o banco tiver sido recriado e o ID mudou, localiza pelo nome autenticado dentro do AES-256-GCM
+      if (!op && validado.uname) {
+        const alvoUpper = normalizarNomeComparacao(validado.uname);
+        const todos = await db
           .select({
             id: operadores.id,
             nome: operadores.nome,
@@ -522,18 +725,25 @@ export async function obterUsuarioAutenticado(): Promise<UsuarioAutenticado | nu
             isAdmin: operadores.isAdmin,
             ativo: operadores.ativo,
           })
-          .from(operadores)
-          .where(eq(operadores.id, validado.uid));
-
-        if (op && op.ativo) {
-          return {
-            id: op.id,
-            nome: op.nome,
-            cargo: op.cargo,
-            codigoAcesso: op.codigoAcesso,
-            isAdmin: Boolean(op.isAdmin) || ehNomeAdmSenai(op.nome),
-          };
+          .from(operadores);
+        const encontrado = todos.find(
+          (item) => normalizarNomeComparacao(item.nome) === alvoUpper
+        );
+        if (encontrado) {
+          op = encontrado;
         }
+      }
+
+      if (op && op.ativo) {
+        const ehRoot = ehNomeAdmSenai(op.nome);
+        return {
+          id: op.id,
+          nome: op.nome,
+          cargo: op.cargo,
+          codigoAcesso: op.codigoAcesso,
+          isAdmin: Boolean(op.isAdmin) || ehRoot,
+          isRootAdmin: ehRoot,
+        };
       }
     }
 

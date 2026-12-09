@@ -16,8 +16,11 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   try {
     await garantirDadosIniciais();
-    const body = await request.json();
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const body = await request.json().catch(() => ({}));
+    const usuarioLogado = await obterUsuarioAutenticado(
+      request,
+      typeof body.__sessionToken === "string" ? body.__sessionToken : null
+    );
     if (!usuarioLogado) {
       return NextResponse.json(
         { error: "Sessão expirada. Entre novamente com seu nome e senha." },

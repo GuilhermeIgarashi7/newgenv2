@@ -145,6 +145,7 @@ export interface OperadorDetalhe {
   cargo: string;
   codigoAcesso: string;
   isAdmin: boolean;
+  isRootAdmin?: boolean;
   ativo: boolean;
   criadoEm: string;
 }
@@ -155,6 +156,7 @@ export interface UsuarioSessao {
   cargo: string;
   codigoAcesso: string;
   isAdmin: boolean;
+  isRootAdmin: boolean;
 }
 
 export interface ResumoCampoConfirmacao {

@@ -42,6 +42,7 @@ interface ListagemCodigosIndividuaisProps {
   itens: ItemIndividualDetalhe[];
   movimentacoes: MovimentacaoDetalhe[];
   operadorAtivo: string;
+  podeGerenciarProdutos: boolean;
   confirmarAlteracao: FuncaoConfirmarAlteracao;
   onRecarregarBanco: () => Promise<void>;
   onAbrirEdicaoBanco: (banco: BancoItemResumo) => void;
@@ -54,6 +55,7 @@ export default function ListagemCodigosIndividuais({
   itens,
   movimentacoes,
   operadorAtivo,
+  podeGerenciarProdutos,
   confirmarAlteracao,
   onRecarregarBanco,
   onAbrirEdicaoBanco,
@@ -695,8 +697,14 @@ export default function ListagemCodigosIndividuais({
           </div>
         </div>
 
-        {/* Botões diretos incluindo Retirar */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3.5">
+        {/* Botões diretos conforme o nível de permissão */}
+        <div
+          className={`grid ${
+            podeGerenciarProdutos
+              ? "grid-cols-2 sm:grid-cols-4"
+              : "grid-cols-2"
+          } gap-2 mt-3.5`}
+        >
           <button
             type="button"
             onClick={() => abrirModalRetirada()}
@@ -710,14 +718,16 @@ export default function ListagemCodigosIndividuais({
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setModalEntradaAberto(true)}
-            className="rounded-xl bg-[#2f1e56] hover:bg-[#3f2873] border border-[#c084fc]/40 text-[#e9d5ff] font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <PlusCircle className="h-4 w-4 text-[#d8b4fe] shrink-0" />
-            <span>+ Entrada</span>
-          </button>
+          {podeGerenciarProdutos && (
+            <button
+              type="button"
+              onClick={() => setModalEntradaAberto(true)}
+              className="rounded-xl bg-[#2f1e56] hover:bg-[#3f2873] border border-[#c084fc]/40 text-[#e9d5ff] font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <PlusCircle className="h-4 w-4 text-[#d8b4fe] shrink-0" />
+              <span>+ Entrada</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -728,14 +738,16 @@ export default function ListagemCodigosIndividuais({
             <span>− Baixa</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onAbrirEdicaoBanco(banco)}
-            className="rounded-xl bg-[#38285c] hover:bg-[#493478] text-white font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <Edit3 className="h-4 w-4 shrink-0" />
-            <span>✎ Editar</span>
-          </button>
+          {podeGerenciarProdutos && (
+            <button
+              type="button"
+              onClick={() => onAbrirEdicaoBanco(banco)}
+              className="rounded-xl bg-[#38285c] hover:bg-[#493478] text-white font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Edit3 className="h-4 w-4 shrink-0" />
+              <span>✎ Editar</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -957,14 +969,16 @@ export default function ListagemCodigosIndividuais({
 
                     {/* Botões rápidos por linha */}
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => abrirEdicaoItemIndividual(item)}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#2a1e47] hover:bg-[#3b2a63] text-xs font-semibold text-[#f6f3ff] cursor-pointer"
-                        title="Editar código / localização"
-                      >
-                        ✎
-                      </button>
+                      {podeGerenciarProdutos && (
+                        <button
+                          type="button"
+                          onClick={() => abrirEdicaoItemIndividual(item)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#2a1e47] hover:bg-[#3b2a63] text-xs font-semibold text-[#f6f3ff] cursor-pointer"
+                          title="Editar código / localização"
+                        >
+                          ✎
+                        </button>
+                      )}
 
                       {disponivel && (
                         <button

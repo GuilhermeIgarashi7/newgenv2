@@ -120,8 +120,11 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const body = await request.json().catch(() => ({}));
+    const usuarioLogado = await obterUsuarioAutenticado(
+      request,
+      typeof body.__sessionToken === "string" ? body.__sessionToken : null
+    );
     if (!usuarioLogado) {
       return NextResponse.json(
         { error: "Sessão expirada. Faça login novamente." },

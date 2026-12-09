@@ -22,6 +22,7 @@ import {
 interface ModalScannerCodigoProps {
   aberto: boolean;
   bancos: BancoItemResumo[];
+  podeGerenciarProdutos: boolean;
   onFechar: () => void;
   onAbrirBanco: (banco: BancoItemResumo) => void;
   onRetirarDiretoCodigo: (
@@ -43,6 +44,7 @@ interface ModalScannerCodigoProps {
 export default function ModalScannerCodigo({
   aberto,
   bancos,
+  podeGerenciarProdutos,
   onFechar,
   onAbrirBanco,
   onRetirarDiretoCodigo,
@@ -476,58 +478,81 @@ export default function ModalScannerCodigo({
               <span className="text-[10px] font-mono uppercase text-[#fbbf24] font-bold">
                 CÓDIGO AINDA NÃO CADASTRADO
               </span>
-              <p className="text-[#e2d8f7] mt-1">
-                Deseja dar <strong>+ Entrada</strong> deste código individual (
-                <strong className="font-mono text-white">
-                  {resultadoBusca.codigo}
-                </strong>
-                ) em um produto existente ou criar um novo produto?
-              </p>
+              {podeGerenciarProdutos ? (
+                <p className="text-[#e2d8f7] mt-1">
+                  Deseja dar <strong>+ Entrada</strong> deste código individual
+                  (
+                  <strong className="font-mono text-white">
+                    {resultadoBusca.codigo}
+                  </strong>
+                  ) em um produto existente ou criar um novo produto?
+                </p>
+              ) : (
+                <p className="text-[#e2d8f7] mt-1">
+                  O código{" "}
+                  <strong className="font-mono text-white">
+                    {resultadoBusca.codigo}
+                  </strong>{" "}
+                  não consta no estoque. Solicite a um usuário com a tag{" "}
+                  <strong className="text-[#fde68a]">ADM</strong> ou ao{" "}
+                  <strong className="text-[#d8b4fe]">ADM SENAI</strong> para
+                  cadastrar a entrada.
+                </p>
+              )}
             </div>
 
-            {bancos.length > 0 && (
-              <div className="space-y-2">
-                <div className="campo-estoque">
-                  <select
-                    value={produtoEscolhidoId || String(bancos[0]?.id ?? "")}
-                    onChange={(e) => setProdutoEscolhidoId(e.target.value)}
-                  >
-                    {bancos.map((b) => (
-                      <option key={b.id} value={String(b.id)}>
-                        {b.nome} ({b.quantidade} {b.unidade})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            {podeGerenciarProdutos && (
+              <>
+                {bancos.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="campo-estoque">
+                      <select
+                        value={
+                          produtoEscolhidoId || String(bancos[0]?.id ?? "")
+                        }
+                        onChange={(e) => setProdutoEscolhidoId(e.target.value)}
+                      >
+                        {bancos.map((b) => (
+                          <option key={b.id} value={String(b.id)}>
+                            {b.nome} ({b.quantidade} {b.unidade})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                {bancoSelecionadoParaEntrada && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const cod = resultadoBusca.codigo;
-                      onFechar();
-                      onAbrirEntradaComCodigo(bancoSelecionadoParaEntrada, cod);
-                    }}
-                    className="w-full rounded-xl bg-[#7c3aed] hover:bg-[#8b5cf6] text-white font-bold py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <PlusCircle className="h-4 w-4" />+ Dar Entrada em &ldquo;
-                    {bancoSelecionadoParaEntrada.nome}&rdquo;
-                  </button>
+                    {bancoSelecionadoParaEntrada && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cod = resultadoBusca.codigo;
+                          onFechar();
+                          onAbrirEntradaComCodigo(
+                            bancoSelecionadoParaEntrada,
+                            cod
+                          );
+                        }}
+                        className="w-full rounded-xl bg-[#7c3aed] hover:bg-[#8b5cf6] text-white font-bold py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <PlusCircle className="h-4 w-4" />+ Dar Entrada em
+                        &ldquo;{bancoSelecionadoParaEntrada.nome}&rdquo;
+                      </button>
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
 
-            <button
-              type="button"
-              onClick={() => {
-                const cod = resultadoBusca.codigo;
-                onFechar();
-                onCriarNovoProdutoComCodigo(cod);
-              }}
-              className="w-full rounded-xl bg-[#38285c] hover:bg-[#493478] border border-[#4c357d] text-white font-semibold py-2.5 px-3 text-xs cursor-pointer"
-            >
-              + Cadastrar Novo Produto com este Código Inicial
-            </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cod = resultadoBusca.codigo;
+                    onFechar();
+                    onCriarNovoProdutoComCodigo(cod);
+                  }}
+                  className="w-full rounded-xl bg-[#38285c] hover:bg-[#493478] border border-[#4c357d] text-white font-semibold py-2.5 px-3 text-xs cursor-pointer"
+                >
+                  + Cadastrar Novo Produto com este Código Inicial
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>

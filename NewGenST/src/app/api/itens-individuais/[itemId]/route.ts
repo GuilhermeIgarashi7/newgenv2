@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { itensIndividuais } from "@/db/schema";
 import { and, eq, ne } from "drizzle-orm";
-import { obterUsuarioAutenticado } from "@/lib/auth";
+import { obterUsuarioAutenticado, podeGerenciarProdutos } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -10,13 +10,25 @@ type ContextParams = { params: Promise<{ itemId: string }> };
 
 export async function PATCH(request: NextRequest, context: ContextParams) {
   try {
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const body = await request.json().catch(() => ({}));
+    const usuarioLogado = await obterUsuarioAutenticado(
+      request,
+      typeof body.__sessionToken === "string" ? body.__sessionToken : null
+    );
     if (!usuarioLogado) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
+    if (!podeGerenciarProdutos(usuarioLogado)) {
+      return NextResponse.json(
+        {
+          error:
+            "Sem permissão: apenas o ADM SENAI ou usuários com a tag ADM podem alterar dados individuais dos produtos.",
+        },
+        { status: 403 }
+      );
+    }
     const { itemId } = await context.params;
     const id = Number(itemId);
-    const body = await request.json();
 
     const [existente] = await db
       .select()

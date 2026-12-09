@@ -7,6 +7,7 @@ import {
   ehNomeAdmSenai,
   gerarHashSenha,
   obterUsuarioAutenticado,
+  podeAcessarAbaUsuarios,
   validarPoliticaSenha,
   verificarSenha,
 } from "@/lib/auth";
@@ -21,14 +22,25 @@ function normalizarIdentificador(valor: string): string {
     .toLowerCase();
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     await garantirDadosIniciais();
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const usuarioLogado = await obterUsuarioAutenticado(request);
     if (!usuarioLogado) {
       return NextResponse.json(
         { error: "Não autenticado." },
         { status: 401 }
+      );
+    }
+
+    // BLOQUEIO ESTRITO: Somente ADM SENAI tem acesso à aba e listagem de usuários!
+    if (!podeAcessarAbaUsuarios(usuarioLogado)) {
+      return NextResponse.json(
+        {
+          error:
+            "Acesso bloqueado: somente a conta ADM SENAI possui permissão para acessar a gestão de usuários.",
+        },
+        { status: 403 }
       );
     }
 
@@ -45,10 +57,14 @@ export async function GET() {
       .from(operadores)
       .orderBy(asc(operadores.nome));
 
-    const lista = listaBruta.map((op) => ({
-      ...op,
-      isAdmin: Boolean(op.isAdmin) || ehNomeAdmSenai(op.nome),
-    }));
+    const lista = listaBruta.map((op) => {
+      const root = ehNomeAdmSenai(op.nome);
+      return {
+        ...op,
+        isAdmin: Boolean(op.isAdmin) || root,
+        isRootAdmin: root,
+      };
+    });
 
     return NextResponse.json({ operadores: lista });
   } catch (error) {
@@ -63,7 +79,11 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     await garantirDadosIniciais();
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const body = await request.json().catch(() => ({}));
+    const usuarioLogado = await obterUsuarioAutenticado(
+      request,
+      typeof body.__sessionToken === "string" ? body.__sessionToken : null
+    );
 
     if (!usuarioLogado) {
       return NextResponse.json(
@@ -72,26 +92,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // RESTRIÇÃO DE SEGURANÇA: Somente ADM SENAI (ou administrador autorizado) pode criar contas!
-    if (!usuarioLogado.isAdmin) {
+    // EXCLUSIVO DO ADM SENAI (usuários com tag ADM não criam contas)
+    if (!podeAcessarAbaUsuarios(usuarioLogado)) {
       return NextResponse.json(
         {
           error:
-            "Acesso negado: somente o ADM SENAI possui permissão para criar novos usuários.",
+            "Acesso bloqueado: somente o ADM SENAI possui permissão para criar novos usuários e atribuir tags.",
         },
         { status: 403 }
       );
     }
-
-    const body = await request.json();
     const nome = String(body.nome ?? "").trim();
     const senha = String(body.senha ?? "");
     const cargo = String(body.cargo ?? "Operador").trim() || "Operador";
-    const concederAdmin = Boolean(body.isAdmin);
+    const concederTagAdm = Boolean(body.isAdmin);
 
     if (!nome) {
       return NextResponse.json(
         { error: "Informe o nome do novo usuário." },
+        { status: 400 }
+      );
+    }
+
+    if (ehNomeAdmSenai(nome)) {
+      return NextResponse.json(
+        { error: 'O nome "ADM SENAI" é reservado à conta mestre do sistema.' },
         { status: 400 }
       );
     }
@@ -115,7 +140,7 @@ export async function POST(request: NextRequest) {
     const usados = new Set(
       existentes.map((e) => e.codigoAcesso.toUpperCase())
     );
-    const prefixo = concederAdmin ? "ADM" : "OP";
+    const prefixo = concederTagAdm ? "ADM" : "OP";
     let codigoAcesso = `${prefixo}-${numCodigo}`;
     while (usados.has(codigoAcesso.toUpperCase())) {
       numCodigo++;
@@ -130,7 +155,7 @@ export async function POST(request: NextRequest) {
         senhaHash,
         cargo,
         codigoAcesso,
-        isAdmin: concederAdmin,
+        isAdmin: concederTagAdm,
         ativo: true,
       })
       .returning({
@@ -144,14 +169,17 @@ export async function POST(request: NextRequest) {
       });
 
     await db.insert(confirmacoesEtapas).values({
-      etapaOrigem: "SEGURANÇA",
+      etapaOrigem: "PERMISSÕES",
       etapaDestino: "CADASTRO DE USUÁRIO",
-      acao: `Novo usuário "${nome}" criado pelo administrador`,
-      detalhes: `Código: ${codigoAcesso} | Cargo: ${cargo} | Perfil: ${concederAdmin ? "Administrador" : "Operador"} | Criptografia: AES-256-GCM + PBKDF2-SHA-512`,
+      acao: `Usuário "${nome}" criado pelo ADM SENAI`,
+      detalhes: `Código: ${codigoAcesso} | Cargo: ${cargo} | Tag: ${concederTagAdm ? "ADM (pode alterar/deletar produtos)" : "Sem tag (apenas retirar/dar baixa)"}`,
       operador: usuarioLogado.nome,
     });
 
-    return NextResponse.json({ operador: novo }, { status: 201 });
+    return NextResponse.json(
+      { operador: { ...novo, isRootAdmin: false } },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Erro em POST /api/operadores:", error);
     return NextResponse.json(
@@ -164,26 +192,28 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     await garantirDadosIniciais();
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const body = await request.json().catch(() => ({}));
+    const usuarioLogado = await obterUsuarioAutenticado(
+      request,
+      typeof body.__sessionToken === "string" ? body.__sessionToken : null
+    );
     if (!usuarioLogado) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
-
-    const body = await request.json();
     const idAlvo = Number(body.id || usuarioLogado.id);
     const alterandoOutroUsuario = idAlvo !== usuarioLogado.id;
 
-    // Apenas ADM SENAI pode gerenciar status/senha/permissão de outros usuários
+    // Apenas ADM SENAI (`isRootAdmin`) pode gerenciar outros usuários, bloquear ou atribuir/remover a tag ADM!
     if (
       alterandoOutroUsuario ||
       typeof body.ativo === "boolean" ||
       typeof body.isAdmin === "boolean"
     ) {
-      if (!usuarioLogado.isAdmin) {
+      if (!podeAcessarAbaUsuarios(usuarioLogado)) {
         return NextResponse.json(
           {
             error:
-              "Acesso negado: somente o ADM SENAI pode gerenciar contas de outros usuários.",
+              "Acesso bloqueado: somente o ADM SENAI pode gerenciar contas e designar a tag ADM.",
           },
           { status: 403 }
         );
@@ -202,13 +232,12 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // Trava de segurança: a conta principal ADM SENAI jamais pode ser desativada ou rebaixada
     if (ehNomeAdmSenai(alvo.nome)) {
       if (body.ativo === false || body.isAdmin === false) {
         return NextResponse.json(
           {
             error:
-              "Operação bloqueada: a conta principal ADM SENAI não pode ser desativada nem perder privilégio administrativo.",
+              "Operação bloqueada: a conta principal ADM SENAI não pode ser desativada nem perder acesso total.",
           },
           { status: 400 }
         );
@@ -231,8 +260,7 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: erroPolitica }, { status: 400 });
       }
 
-      // Se o próprio operador comum estiver trocando a sua senha, exige informar a senha atual
-      if (!usuarioLogado.isAdmin) {
+      if (!podeAcessarAbaUsuarios(usuarioLogado)) {
         const senhaAtualInformada = String(body.senhaAtual ?? "");
         const confereAtual = await verificarSenha(
           senhaAtualInformada,
@@ -270,10 +298,26 @@ export async function PATCH(request: NextRequest) {
         criadoEm: operadores.criadoEm,
       });
 
+    if (typeof body.isAdmin === "boolean" && !ehNomeAdmSenai(alvo.nome)) {
+      await db.insert(confirmacoesEtapas).values({
+        etapaOrigem: "PERMISSÕES",
+        etapaDestino: "TAG ADM",
+        acao: body.isAdmin
+          ? `Tag ADM concedida para "${atualizado.nome}"`
+          : `Tag ADM removida de "${atualizado.nome}"`,
+        detalhes: body.isAdmin
+          ? "Autorizado a criar, dar entrada, alterar e deletar produtos (sem acesso à aba Usuários)."
+          : "Retornou ao perfil padrão: permissão apenas para retirar e dar baixas nos produtos.",
+        operador: usuarioLogado.nome,
+      });
+    }
+
+    const root = ehNomeAdmSenai(atualizado.nome);
     return NextResponse.json({
       operador: {
         ...atualizado,
-        isAdmin: Boolean(atualizado.isAdmin) || ehNomeAdmSenai(atualizado.nome),
+        isAdmin: Boolean(atualizado.isAdmin) || root,
+        isRootAdmin: root,
       },
     });
   } catch (error) {

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { diagnosticarErroBanco } from "@/db";
 import { garantirDadosIniciais } from "@/lib/seed-estoque";
 import {
@@ -10,10 +10,10 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     await garantirDadosIniciais();
-    const usuario = await obterUsuarioAutenticado();
+    const usuario = await obterUsuarioAutenticado(request);
 
     if (!usuario) {
       return NextResponse.json({
@@ -24,7 +24,7 @@ export async function GET() {
       });
     }
 
-    const tokenRenovado = await criarTokenSessao(usuario.id);
+    const tokenRenovado = await criarTokenSessao(usuario.id, usuario.nome);
     const opcoesCookie = await obterOpcoesCookieSessao();
 
     const resposta = NextResponse.json({

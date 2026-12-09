@@ -8,7 +8,7 @@ import {
 } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { garantirDadosIniciais } from "@/lib/seed-estoque";
-import { obterUsuarioAutenticado } from "@/lib/auth";
+import { obterUsuarioAutenticado, podeGerenciarProdutos } from "@/lib/auth";
 import {
   calcularStatusEstoque,
   calcularStatusValidade,
@@ -108,13 +108,25 @@ export async function GET(_request: NextRequest, context: ContextParams) {
 
 export async function PUT(request: NextRequest, context: ContextParams) {
   try {
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const body = await request.json().catch(() => ({}));
+    const usuarioLogado = await obterUsuarioAutenticado(
+      request,
+      typeof body.__sessionToken === "string" ? body.__sessionToken : null
+    );
     if (!usuarioLogado) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
     }
+    if (!podeGerenciarProdutos(usuarioLogado)) {
+      return NextResponse.json(
+        {
+          error:
+            "Sem permissão: apenas o ADM SENAI ou usuários com a tag ADM podem alterar produtos.",
+        },
+        { status: 403 }
+      );
+    }
     const { id } = await context.params;
     const bancoId = Number(id);
-    const body = await request.json();
 
     const nome = String(body.nome ?? "").trim();
     if (!nome) {
@@ -167,11 +179,20 @@ export async function PUT(request: NextRequest, context: ContextParams) {
   }
 }
 
-export async function DELETE(_request: NextRequest, context: ContextParams) {
+export async function DELETE(request: NextRequest, context: ContextParams) {
   try {
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const usuarioLogado = await obterUsuarioAutenticado(request);
     if (!usuarioLogado) {
       return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
+    }
+    if (!podeGerenciarProdutos(usuarioLogado)) {
+      return NextResponse.json(
+        {
+          error:
+            "Sem permissão: apenas o ADM SENAI ou usuários com a tag ADM podem deletar produtos.",
+        },
+        { status: 403 }
+      );
     }
     const { id } = await context.params;
     const bancoId = Number(id);

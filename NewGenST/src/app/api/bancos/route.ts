@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { bancosItens, itensIndividuais, movimentacoes } from "@/db/schema";
 import { asc, inArray } from "drizzle-orm";
 import { garantirDadosIniciais } from "@/lib/seed-estoque";
-import { obterUsuarioAutenticado } from "@/lib/auth";
+import { obterUsuarioAutenticado, podeGerenciarProdutos } from "@/lib/auth";
 import {
   calcularStatusEstoque,
   calcularStatusValidade,
@@ -168,12 +168,25 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await garantirDadosIniciais();
-    const body = await request.json();
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const body = await request.json().catch(() => ({}));
+    const usuarioLogado = await obterUsuarioAutenticado(
+      request,
+      typeof body.__sessionToken === "string" ? body.__sessionToken : null
+    );
     if (!usuarioLogado) {
       return NextResponse.json(
         { error: "Faça login com seu nome e senha para continuar." },
         { status: 401 }
+      );
+    }
+
+    if (!podeGerenciarProdutos(usuarioLogado)) {
+      return NextResponse.json(
+        {
+          error:
+            "Sem permissão: usuários sem a tag ADM podem apenas retirar e dar baixas nos produtos.",
+        },
+        { status: 403 }
       );
     }
 

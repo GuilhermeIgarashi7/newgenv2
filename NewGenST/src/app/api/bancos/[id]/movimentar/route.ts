@@ -6,7 +6,7 @@ import {
   extrairCodigosBarrasInseridos,
   ordenarPorCodigoIndividual,
 } from "@/lib/estoque-domain";
-import { obterUsuarioAutenticado } from "@/lib/auth";
+import { obterUsuarioAutenticado, podeGerenciarProdutos } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +16,12 @@ export async function POST(request: NextRequest, context: ContextParams) {
   try {
     const { id } = await context.params;
     const bancoId = Number(id);
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
 
-    const usuarioLogado = await obterUsuarioAutenticado();
+    const usuarioLogado = await obterUsuarioAutenticado(
+      request,
+      typeof body.__sessionToken === "string" ? body.__sessionToken : null
+    );
     if (!usuarioLogado) {
       return NextResponse.json(
         { error: "Faça login com seu nome e senha para movimentar o estoque." },
@@ -27,6 +30,17 @@ export async function POST(request: NextRequest, context: ContextParams) {
     }
 
     const tipo = body.tipo === "BAIXA" ? "BAIXA" : "ENTRADA";
+
+    // Quem não possui tag ADM pode dar BAIXA (e retirar/devolver), mas não adicionar entradas novas
+    if (tipo === "ENTRADA" && !podeGerenciarProdutos(usuarioLogado)) {
+      return NextResponse.json(
+        {
+          error:
+            "Sem permissão para entrada: seu perfil pode retirar dispositivos e dar baixas nos produtos.",
+        },
+        { status: 403 }
+      );
+    }
     const observacao = String(body.observacao ?? "").trim();
     const operador = usuarioLogado.nome;
 

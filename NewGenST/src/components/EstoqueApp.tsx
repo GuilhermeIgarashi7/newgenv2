@@ -77,7 +77,7 @@ export default function EstoqueApp() {
   });
   const [carregandoInicial, setCarregandoInicial] = useState(true);
 
-  // Autenticação e Operadores
+  // Autenticação e Níveis de Permissão (ADM SENAI vs Tag ADM vs Sem Tag)
   const [usuarioLogado, setUsuarioLogado] = useState<UsuarioSessao | null>(
     null
   );
@@ -85,6 +85,10 @@ export default function EstoqueApp() {
   const [verificandoSessao, setVerificandoSessao] = useState(true);
   const [operadores, setOperadores] = useState<OperadorDetalhe[]>([]);
   const operadorAtivo = usuarioLogado?.nome ?? "";
+  const ehAdmSenaiRoot = Boolean(usuarioLogado?.isRootAdmin);
+  const temTagAdmOuRoot = Boolean(
+    usuarioLogado?.isRootAdmin || usuarioLogado?.isAdmin
+  );
 
   // Busca e filtros rápidos
   const [buscaGeral, setBuscaGeral] = useState("");
@@ -343,7 +347,10 @@ export default function EstoqueApp() {
             }
             salvarUsuarioSessaoCliente(json.usuario);
             setUsuarioLogado(json.usuario);
-            await Promise.all([carregarBancos(), carregarOperadores()]);
+            await carregarBancos();
+            if (json.usuario.isRootAdmin) {
+              await carregarOperadores();
+            }
             return;
           }
         }
@@ -366,6 +373,13 @@ export default function EstoqueApp() {
   // NAVEGAÇÃO DIRETA
   // =========================================================================
   const abrirNovoProduto = (codigoIndividualInicial?: string) => {
+    if (!temTagAdmOuRoot) {
+      notificar(
+        "Sem permissão: seu perfil está habilitado para retirar dispositivos e dar baixas.",
+        "erro"
+      );
+      return;
+    }
     setBancoEmEdicao(null);
     setFormNome("");
     setFormCodigoBarrasRef("");
@@ -387,6 +401,13 @@ export default function EstoqueApp() {
   };
 
   const abrirEdicaoProduto = (b: BancoItemResumo) => {
+    if (!temTagAdmOuRoot) {
+      notificar(
+        "Sem permissão: apenas o ADM SENAI ou usuários com a tag ADM podem alterar ou deletar produtos.",
+        "erro"
+      );
+      return;
+    }
     setBancoEmEdicao(b);
     setFormNome(b.nome);
     setFormCodigoBarrasRef(b.codigoBarras || "");
@@ -1222,71 +1243,119 @@ export default function EstoqueApp() {
             </strong>
           </span>
 
-          <button
-            type="button"
-            onClick={() => abrirEdicaoProduto(b)}
-            className="text-xs font-semibold text-[#b5a4d9] hover:text-[#e9d5ff] cursor-pointer"
-          >
-            ✎ Editar cadastro
-          </button>
-        </div>
-
-        {/* Botões diretos incluindo Retirar e Devolver */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <button
-            type="button"
-            onClick={() => abrirDetalhesProdutoDireto(b.id)}
-            className="rounded-xl bg-[#2f1e56] hover:bg-[#3e2870] border border-[#c084fc]/40 text-[#e9d5ff] font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-          >
-            <FolderOpen className="h-3.5 w-3.5 text-[#d8b4fe] shrink-0" />
-            <span>Códigos</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => abrirModalRetiradaCard(b)}
-            className="rounded-xl bg-[#7c3aed] hover:bg-[#8b5cf6] text-white font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
-          >
-            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-            <span>Retirar</span>
-          </button>
-
-          {qtdRetirados > 0 ? (
+          {temTagAdmOuRoot && (
             <button
               type="button"
-              onClick={() => abrirModalDevolucaoCard(b)}
-              className="rounded-xl bg-[#5b21b6] hover:bg-[#6d28d9] border border-[#d8b4fe]/45 text-white font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
+              onClick={() => abrirEdicaoProduto(b)}
+              className="text-xs font-semibold text-[#b5a4d9] hover:text-[#e9d5ff] cursor-pointer"
             >
-              <ArrowDownLeft className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" />
-              <span>Devolver ({qtdRetirados})</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => abrirModalMovimentoRapido(b, "ENTRADA")}
-              className="rounded-xl bg-[#38285c] hover:bg-[#493478] text-white font-bold py-2.5 px-2 text-xs cursor-pointer transition-colors"
-            >
-              + Entrada
+              ✎ Editar / Deletar
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() =>
-              abrirModalMovimentoRapido(
-                b,
-                qtdRetirados > 0 ? "ENTRADA" : "BAIXA"
-              )
-            }
-            className={`rounded-xl text-white font-bold py-2.5 px-2 text-xs cursor-pointer transition-colors ${
-              qtdRetirados > 0
-                ? "bg-[#38285c] hover:bg-[#493478]"
-                : "bg-[#9f1239] hover:bg-[#be123c]"
-            }`}
-          >
-            {qtdRetirados > 0 ? "+ Entrada" : "− Baixa"}
-          </button>
         </div>
+
+        {/* Botões diretos adaptados ao nível de permissão */}
+        {temTagAdmOuRoot ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button
+              type="button"
+              onClick={() => abrirDetalhesProdutoDireto(b.id)}
+              className="rounded-xl bg-[#2f1e56] hover:bg-[#3e2870] border border-[#c084fc]/40 text-[#e9d5ff] font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-[#d8b4fe] shrink-0" />
+              <span>Códigos</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => abrirModalRetiradaCard(b)}
+              className="rounded-xl bg-[#7c3aed] hover:bg-[#8b5cf6] text-white font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
+            >
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              <span>Retirar</span>
+            </button>
+
+            {qtdRetirados > 0 ? (
+              <button
+                type="button"
+                onClick={() => abrirModalDevolucaoCard(b)}
+                className="rounded-xl bg-[#5b21b6] hover:bg-[#6d28d9] border border-[#d8b4fe]/45 text-white font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
+              >
+                <ArrowDownLeft className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" />
+                <span>Devolver ({qtdRetirados})</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => abrirModalMovimentoRapido(b, "ENTRADA")}
+                className="rounded-xl bg-[#38285c] hover:bg-[#493478] text-white font-bold py-2.5 px-2 text-xs cursor-pointer transition-colors"
+              >
+                + Entrada
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                abrirModalMovimentoRapido(
+                  b,
+                  qtdRetirados > 0 ? "ENTRADA" : "BAIXA"
+                )
+              }
+              className={`rounded-xl text-white font-bold py-2.5 px-2 text-xs cursor-pointer transition-colors ${
+                qtdRetirados > 0
+                  ? "bg-[#38285c] hover:bg-[#493478]"
+                  : "bg-[#9f1239] hover:bg-[#be123c]"
+              }`}
+            >
+              {qtdRetirados > 0 ? "+ Entrada" : "− Baixa"}
+            </button>
+          </div>
+        ) : (
+          /* Operador sem tag: Retirar, Devolver e Dar Baixas */
+          <div
+            className={`grid ${
+              qtdRetirados > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
+            } gap-2`}
+          >
+            <button
+              type="button"
+              onClick={() => abrirDetalhesProdutoDireto(b.id)}
+              className="rounded-xl bg-[#2f1e56] hover:bg-[#3e2870] border border-[#c084fc]/40 text-[#e9d5ff] font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-[#d8b4fe] shrink-0" />
+              <span>Códigos</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => abrirModalRetiradaCard(b)}
+              className="rounded-xl bg-[#7c3aed] hover:bg-[#8b5cf6] text-white font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
+            >
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              <span>Retirar</span>
+            </button>
+
+            {qtdRetirados > 0 && (
+              <button
+                type="button"
+                onClick={() => abrirModalDevolucaoCard(b)}
+                className="rounded-xl bg-[#5b21b6] hover:bg-[#6d28d9] border border-[#d8b4fe]/45 text-white font-bold py-2.5 px-2 text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
+              >
+                <ArrowDownLeft className="h-3.5 w-3.5 text-[#fbbf24] shrink-0" />
+                <span>Devolver ({qtdRetirados})</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => abrirModalMovimentoRapido(b, "BAIXA")}
+              className="rounded-xl bg-[#9f1239] hover:bg-[#be123c] text-white font-bold py-2.5 px-2 text-xs cursor-pointer transition-colors"
+            >
+              − Baixa
+            </button>
+          </div>
+        )}
       </article>
     );
   };
@@ -1312,8 +1381,13 @@ export default function EstoqueApp() {
           setAvisoBancoLogin(null);
           salvarUsuarioSessaoCliente(usuario);
           setUsuarioLogado(usuario);
+          setAbaAtiva("inicio");
+          setTelaConteudo("LISTA");
           setCarregandoInicial(true);
-          await Promise.all([carregarBancos(), carregarOperadores()]);
+          await carregarBancos();
+          if (usuario.isRootAdmin) {
+            await carregarOperadores();
+          }
         }}
       />
     );
@@ -1351,11 +1425,15 @@ export default function EstoqueApp() {
                 Logado:{" "}
                 <strong className="text-[#f6f3ff]">{usuarioLogado.nome}</strong>
               </span>
-              {usuarioLogado.isAdmin && (
-                <span className="px-1.5 py-0.2 rounded bg-[#fbbf24]/20 border border-[#fbbf24]/45 text-[9px] font-extrabold text-[#fde68a]">
+              {ehAdmSenaiRoot ? (
+                <span className="px-1.5 py-0.5 rounded bg-[#7c3aed] border border-[#d8b4fe]/50 text-[9px] font-extrabold text-white">
+                  ACESSO TOTAL
+                </span>
+              ) : usuarioLogado.isAdmin ? (
+                <span className="px-1.5 py-0.5 rounded bg-[#fbbf24]/20 border border-[#fbbf24]/45 text-[9px] font-extrabold text-[#fde68a]">
                   ADM
                 </span>
-              )}
+              ) : null}
             </p>
           </div>
 
@@ -1431,13 +1509,15 @@ export default function EstoqueApp() {
                       ? "Visão geral & dispositivos"
                       : "Todos os produtos"}
                   </h2>
-                  <button
-                    type="button"
-                    onClick={() => abrirNovoProduto()}
-                    className="rounded-xl bg-[#7c3aed] hover:bg-[#8b5cf6] shadow-md shadow-[#7c3aed]/25 text-white font-bold py-2.5 px-3.5 text-xs sm:text-sm whitespace-nowrap cursor-pointer transition-colors"
-                  >
-                    + Novo produto
-                  </button>
+                  {temTagAdmOuRoot && (
+                    <button
+                      type="button"
+                      onClick={() => abrirNovoProduto()}
+                      className="rounded-xl bg-[#7c3aed] hover:bg-[#8b5cf6] shadow-md shadow-[#7c3aed]/25 text-white font-bold py-2.5 px-3.5 text-xs sm:text-sm whitespace-nowrap cursor-pointer transition-colors"
+                    >
+                      + Novo produto
+                    </button>
+                  )}
                 </div>
 
                 {/* 4 Cards de Resumo (incluindo Em Uso / Retirados!) */}
@@ -1575,7 +1655,7 @@ export default function EstoqueApp() {
                     <p className="text-sm text-[#b5a4d9]">
                       Nenhum produto encontrado.
                     </p>
-                    {buscaGeral.trim() && (
+                    {buscaGeral.trim() && temTagAdmOuRoot && (
                       <button
                         type="button"
                         onClick={() => abrirNovoProduto(buscaGeral.trim())}
@@ -1903,6 +1983,7 @@ export default function EstoqueApp() {
                 itens={itensBancoAberto}
                 movimentacoes={movimentacoesBancoAberto}
                 operadorAtivo={operadorAtivo}
+                podeGerenciarProdutos={temTagAdmOuRoot}
                 confirmarAlteracao={confirmarAlteracao}
                 onRecarregarBanco={async () => {
                   await abrirDetalhesProdutoDireto(bancoSelecionado.id);
@@ -2457,6 +2538,7 @@ export default function EstoqueApp() {
       <ModalScannerCodigo
         aberto={scannerAberto}
         bancos={bancos}
+        podeGerenciarProdutos={temTagAdmOuRoot}
         onFechar={() => setScannerAberto(false)}
         onAbrirBanco={(b) => abrirDetalhesProdutoDireto(b.id)}
         onRetirarDiretoCodigo={(b, item) => abrirModalRetiradaCard(b, item)}
@@ -2544,14 +2626,33 @@ export default function EstoqueApp() {
 
         <button
           type="button"
-          onClick={() => setAbaAtiva("usuarios")}
-          className={`py-2.5 flex flex-col items-center gap-1 text-[11px] cursor-pointer transition-colors ${
-            abaAtiva === "usuarios"
-              ? "text-[#d8b4fe] font-bold"
-              : "text-[#b5a4d9] hover:text-white"
+          onClick={() => {
+            if (!ehAdmSenaiRoot) {
+              notificar(
+                "Acesso bloqueado: a aba Usuários é exclusiva do ADM SENAI.",
+                "erro"
+              );
+              return;
+            }
+            setAbaAtiva("usuarios");
+            carregarOperadores();
+          }}
+          className={`py-2.5 flex flex-col items-center gap-1 text-[11px] transition-colors ${
+            !ehAdmSenaiRoot
+              ? "text-[#6b5a8e] cursor-not-allowed opacity-65"
+              : abaAtiva === "usuarios"
+                ? "text-[#d8b4fe] font-bold cursor-pointer"
+                : "text-[#b5a4d9] hover:text-white cursor-pointer"
           }`}
+          title={
+            ehAdmSenaiRoot
+              ? "Gerenciar usuários e tags ADM"
+              : "Acesso bloqueado (exclusivo ADM SENAI)"
+          }
         >
-          <span className="text-lg leading-none">👥</span>
+          <span className="text-lg leading-none">
+            {ehAdmSenaiRoot ? "👥" : "🔒"}
+          </span>
           <span>Usuários</span>
         </button>
       </nav>
