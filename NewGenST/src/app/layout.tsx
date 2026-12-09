@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NewGenST — Gestão Inteligente de Estoque",
+  title: "NewGenST — Controle de Estoque Inteligente",
   description:
-    "NewGenST — Software de controle de estoque organizado pelos códigos de barras individuais de cada item.",
+    "NewGenST — Controle de Estoque Inteligente organizado pelos códigos de barras individuais de cada item.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

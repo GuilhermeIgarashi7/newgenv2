@@ -1,0 +1,72 @@
+<svg viewBox="0 0 760 210" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="pubTop" x1="40" y1="62" x2="160" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d946ef" />
+      <stop offset="45%" stop-color="#7c3aed" />
+      <stop offset="100%" stop-color="#0088ff" />
+    </linearGradient>
+    <linearGradient id="pubLeft" x1="38" y1="68" x2="96" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e849f7" />
+      <stop offset="45%" stop-color="#8b3dff" />
+      <stop offset="100%" stop-color="#4c1d95" />
+    </linearGradient>
+    <linearGradient id="pubShd" x1="56" y1="95" x2="79" y2="162" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2e1065" />
+      <stop offset="100%" stop-color="#090418" />
+    </linearGradient>
+    <linearGradient id="pubRight" x1="103" y1="101" x2="163" y2="136" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e3a8a" />
+      <stop offset="48%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#009dff" />
+    </linearGradient>
+    <linearGradient id="pubRightDark" x1="103" y1="98" x2="120" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#312e81" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="pubBrkL" x1="16" y1="16" x2="54" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a855f7" />
+      <stop offset="100%" stop-color="#6d28d9" />
+    </linearGradient>
+    <linearGradient id="pubBrkR" x1="146" y1="16" x2="184" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#0066ff" />
+    </linearGradient>
+    <linearGradient id="pubStGrad" x1="560" y1="50" x2="730" y2="130" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#b833ff" />
+      <stop offset="50%" stop-color="#4f46e5" />
+      <stop offset="100%" stop-color="#0088ff" />
+    </linearGradient>
+    <linearGradient id="pubBarGrad" x1="220" y1="0" x2="660" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9333ea" />
+      <stop offset="55%" stop-color="#4f46e5" />
+      <stop offset="100%" stop-color="#0088ff" />
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(5, 5)">
+    <path d="M 18 58 L 18 28 Q 18 18 28 18 L 54 18" stroke="url(#pubBrkL)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 18 142 L 18 172 Q 18 182 28 182 L 54 182" stroke="url(#pubBrkL)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 146 18 L 172 18 Q 182 18 182 28 L 182 58" stroke="url(#pubBrkR)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 146 182 L 172 182 Q 182 182 182 172 L 182 142" stroke="url(#pubBrkR)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M 100 27 L 159.5 61.5 L 100 96 L 40.5 61.5 Z M 100 45.5 L 128 61.5 L 100 77.5 L 72 61.5 Z" fill="url(#pubTop)" />
+    <polygon points="62,99 79,108.8 79,160.2 62,135" fill="url(#pubShd)" />
+    <polygon points="38.5,67.5 96.5,101 96.5,170.5 79,160.2 79,108.8 56,95.5 56,146.9 38.5,136.8" fill="url(#pubLeft)" />
+    <polygon points="103.5,101 119.5,91.8 119.5,136.2 103.5,145.4" fill="url(#pubRightDark)" />
+    <path d="M 103.5 101 L 161.5 67.5 L 161.5 136.8 L 103.5 170.5 L 103.5 153 L 145.5 128.7 L 145.5 95.8 L 119.5 110.8 L 119.5 136.2 L 103.5 145.4 Z" fill="url(#pubRight)" />
+  </g>
+
+  <text x="216" y="122" font-family="Segoe UI, Inter, Arial, sans-serif" font-weight="900" font-size="84" letter-spacing="-1.5">
+    <tspan fill="#ffffff">NewGen</tspan><tspan fill="url(#pubStGrad)">ST</tspan>
+  </text>
+
+  <text x="220" y="156" fill="#e2d9f8" font-family="Segoe UI, Inter, Arial, sans-serif" font-weight="700" font-size="16" letter-spacing="6.8">
+    CONTROLE DE ESTOQUE INTELIGENTE
+  </text>
+
+  <polygon points="220,172 645,172 640,179 220,179" fill="url(#pubBarGrad)" />
+  <polygon points="653,168 665,168 655,182 643,182" fill="#0080ff" />
+  <polygon points="671,168 683,168 673,182 661,182" fill="#0073ff" />
+  <polygon points="689,168 701,168 691,182 679,182" fill="#0066ff" />
+  <polygon points="707,168 734,168 724,182 697,182" fill="#0055ff" />
+</svg>

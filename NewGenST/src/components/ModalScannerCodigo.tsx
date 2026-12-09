@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { formatarDataHoraBR } from "@/lib/estoque-domain";
 import type { BancoItemResumo, CodigoIndividualResumo } from "@/types/estoque";
+import LogoNewGenST from "./LogoNewGenST";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -14,7 +15,6 @@ import {
   MapPin,
   MinusCircle,
   PlusCircle,
-  ScanBarcode,
   Search,
   X,
 } from "lucide-react";
@@ -227,9 +227,7 @@ export default function ModalScannerCodigo({
       <div className="w-full max-w-md rounded-t-2xl sm:rounded-2xl bg-[#211738] border border-[#3a2961] p-5 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="h-9 w-9 rounded-lg bg-[#341f61] text-[#d8b4fe] flex items-center justify-center">
-              <ScanBarcode className="h-5 w-5" />
-            </span>
+            <LogoNewGenST variante="icone" className="h-10 w-10" />
             <div>
               <h3 className="text-sm font-bold text-[#f6f3ff]">
                 Leitor Rápido NewGenST

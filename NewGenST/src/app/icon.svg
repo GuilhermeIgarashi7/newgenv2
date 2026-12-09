@@ -1,0 +1,47 @@
+<svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="200" height="200" rx="42" fill="#120d1d" />
+  <defs>
+    <linearGradient id="topG" x1="40" y1="62" x2="160" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d946ef" />
+      <stop offset="45%" stop-color="#7c3aed" />
+      <stop offset="100%" stop-color="#0088ff" />
+    </linearGradient>
+    <linearGradient id="leftG" x1="38" y1="68" x2="96" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e849f7" />
+      <stop offset="45%" stop-color="#8b3dff" />
+      <stop offset="100%" stop-color="#4c1d95" />
+    </linearGradient>
+    <linearGradient id="shdG" x1="56" y1="95" x2="79" y2="162" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2e1065" />
+      <stop offset="100%" stop-color="#090418" />
+    </linearGradient>
+    <linearGradient id="rightG" x1="103" y1="101" x2="163" y2="136" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e3a8a" />
+      <stop offset="48%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#009dff" />
+    </linearGradient>
+    <linearGradient id="rightDarkG" x1="103" y1="98" x2="120" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#312e81" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="brkL" x1="16" y1="16" x2="54" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a855f7" />
+      <stop offset="100%" stop-color="#6d28d9" />
+    </linearGradient>
+    <linearGradient id="brkR" x1="146" y1="16" x2="184" y2="184" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#0088ff" />
+    </linearGradient>
+  </defs>
+
+  <path d="M 22 58 L 22 32 Q 22 22 32 22 L 56 22" stroke="url(#brkL)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 22 142 L 22 168 Q 22 178 32 178 L 56 178" stroke="url(#brkL)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 144 22 L 168 22 Q 178 22 178 32 L 178 58" stroke="url(#brkR)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 144 178 L 168 178 Q 178 178 178 168 L 178 142" stroke="url(#brkR)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+
+  <path fill-rule="evenodd" clip-rule="evenodd" d="M 100 30 L 157 63 L 100 96 L 43 63 Z M 100 47 L 127 63 L 100 79 L 73 63 Z" fill="url(#topG)" />
+  <polygon points="63,99 79,108.5 79,158 63,134" fill="url(#shdG)" />
+  <polygon points="41,68.5 96.5,100.5 96.5,168 79,158 79,108.5 57.5,96 57.5,145.5 41,136" fill="url(#leftG)" />
+  <polygon points="103.5,100.5 119,91.5 119,135 103.5,144" fill="url(#rightDarkG)" />
+  <path d="M 103.5 100.5 L 159 68.5 L 159 136 L 103.5 168 L 103.5 151.5 L 143.5 128 L 143.5 96 L 119 110.2 L 119 135 L 103.5 144 Z" fill="url(#rightG)" />
+</svg>

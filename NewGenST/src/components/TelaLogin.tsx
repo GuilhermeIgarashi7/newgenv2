@@ -6,6 +6,7 @@ import {
   salvarTokenSessaoCliente,
   salvarUsuarioSessaoCliente,
 } from "@/lib/client-api";
+import LogoNewGenST from "./LogoNewGenST";
 import {
   Eye,
   EyeOff,
@@ -74,14 +75,9 @@ export default function TelaLogin({
       <div className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-72 w-72 rounded-full bg-[#7c3aed]/25 blur-3xl" />
 
       <div className="w-full max-w-md space-y-5 relative z-10">
-        {/* Identidade NewGenST */}
-        <div className="text-center space-y-2">
-          <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-br from-[#7c3aed] to-[#5b21b6] shadow-lg shadow-[#7c3aed]/35 flex items-center justify-center text-2xl">
-            📦
-          </div>
-          <h1 className="text-2xl font-extrabold tracking-wide bg-gradient-to-r from-[#ffffff] via-[#e9d5ff] to-[#c084fc] bg-clip-text text-transparent">
-            NewGenST
-          </h1>
+        {/* Logo Oficial NewGenST — Controle de Estoque Inteligente */}
+        <div className="flex flex-col items-center text-center space-y-3">
+          <LogoNewGenST variante="completa" />
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#211738] border border-[#4c357d] text-[10px] font-mono uppercase tracking-wider text-[#d8b4fe]">
             <Lock className="h-3 w-3 text-[#c084fc]" />
             Criptografia AES-256-GCM · PBKDF2-SHA-512

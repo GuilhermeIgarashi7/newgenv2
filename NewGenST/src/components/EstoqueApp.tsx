@@ -39,6 +39,7 @@ import AbaRetiradas from "./AbaRetiradas";
 import AbaRelatorios from "./AbaRelatorios";
 import AbaUsuarios from "./AbaUsuarios";
 import TelaLogin from "./TelaLogin";
+import LogoNewGenST from "./LogoNewGenST";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -1362,10 +1363,11 @@ export default function EstoqueApp() {
 
   if (verificandoSessao) {
     return (
-      <div className="min-h-screen bg-[#120d1d] text-[#f6f3ff] flex flex-col items-center justify-center gap-3">
-        <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-[#7c3aed] to-[#5b21b6] flex items-center justify-center text-2xl animate-pulse">
-          📦
-        </div>
+      <div className="min-h-screen bg-[#120d1d] text-[#f6f3ff] flex flex-col items-center justify-center gap-4">
+        <LogoNewGenST
+          variante="icone"
+          className="h-16 w-16 animate-pulse drop-shadow-[0_0_16px_rgba(124,58,237,0.45)]"
+        />
         <p className="text-xs font-semibold text-[#b5a4d9]">
           Verificando sessão no NewGenST...
         </p>
@@ -1395,47 +1397,43 @@ export default function EstoqueApp() {
 
   return (
     <div className="min-h-screen pb-24 bg-[#120d1d] text-[#f6f3ff]">
-      {/* CABEÇALHO ROXO COM O NOME NewGenST */}
-      <header className="sticky top-0 z-30 bg-[#191129]/95 backdrop-blur-md border-b border-[#3a2961] px-4 py-3">
-        <div className="max-w-2xl mx-auto flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setAbaAtiva("inicio");
-              setTelaConteudo("LISTA");
-            }}
-            className="h-9 w-9 rounded-xl bg-gradient-to-br from-[#7c3aed] to-[#5b21b6] shadow-md shadow-[#7c3aed]/25 flex items-center justify-center text-lg shrink-0 cursor-pointer"
-            title="NewGenST — Início"
-          >
-            📦
-          </button>
+      {/* CABEÇALHO OFICIAL COM A LOGO NewGenST */}
+      <header className="sticky top-0 z-30 bg-[#191129]/95 backdrop-blur-md border-b border-[#3a2961] px-4 py-2.5">
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setAbaAtiva("inicio");
+                setTelaConteudo("LISTA");
+              }}
+              className="text-left cursor-pointer shrink-0 hover:opacity-95 transition-opacity"
+              title="NewGenST — Controle de Estoque Inteligente"
+            >
+              <LogoNewGenST variante="cabecalho" />
+            </button>
 
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-base sm:text-lg font-extrabold tracking-wide bg-gradient-to-r from-[#ffffff] via-[#e9d5ff] to-[#c084fc] bg-clip-text text-transparent">
-                NewGenST
-              </h1>
+            <div className="hidden md:flex items-center gap-1.5 pl-3 border-l border-[#3a2961] text-[11px] text-[#b5a4d9] min-w-0">
               <span
-                className="h-2 w-2 rounded-full bg-[#c084fc] shadow-[0_0_8px_#c084fc]"
+                className="h-2 w-2 rounded-full bg-[#38bdf8] shadow-[0_0_8px_#38bdf8] shrink-0"
                 title="Online"
               />
-            </div>
-            <p className="text-[11px] text-[#b5a4d9] truncate flex items-center gap-1.5">
-              <span>
-                Logado:{" "}
+              <span className="truncate">
                 <strong className="text-[#f6f3ff]">{usuarioLogado.nome}</strong>
               </span>
               {ehAdmSenaiRoot ? (
-                <span className="px-1.5 py-0.5 rounded bg-[#7c3aed] border border-[#d8b4fe]/50 text-[9px] font-extrabold text-white">
+                <span className="px-1.5 py-0.5 rounded bg-[#7c3aed] border border-[#d8b4fe]/50 text-[9px] font-extrabold text-white shrink-0">
                   ACESSO TOTAL
                 </span>
               ) : usuarioLogado.isAdmin ? (
-                <span className="px-1.5 py-0.5 rounded bg-[#fbbf24]/20 border border-[#fbbf24]/45 text-[9px] font-extrabold text-[#fde68a]">
+                <span className="px-1.5 py-0.5 rounded bg-[#fbbf24]/20 border border-[#fbbf24]/45 text-[9px] font-extrabold text-[#fde68a] shrink-0">
                   ADM
                 </span>
               ) : null}
-            </p>
+            </div>
           </div>
+
+          <div className="flex items-center gap-2 shrink-0">
 
           <button
             type="button"
@@ -1456,6 +1454,27 @@ export default function EstoqueApp() {
             <LogOut className="h-4 w-4" />
             <span className="hidden sm:inline">Sair</span>
           </button>
+          </div>
+        </div>
+
+        {/* Barra compacta do operador em telas pequenas (celular) */}
+        <div className="md:hidden max-w-4xl mx-auto pt-1.5 mt-1.5 border-t border-[#3a2961]/60 flex items-center justify-between text-[11px] text-[#b5a4d9]">
+          <span className="truncate flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]" />
+            Logado:{" "}
+            <strong className="text-[#f6f3ff]">{usuarioLogado.nome}</strong>
+          </span>
+          {ehAdmSenaiRoot ? (
+            <span className="px-1.5 py-0.5 rounded bg-[#7c3aed] border border-[#d8b4fe]/50 text-[9px] font-extrabold text-white">
+              ACESSO TOTAL
+            </span>
+          ) : usuarioLogado.isAdmin ? (
+            <span className="px-1.5 py-0.5 rounded bg-[#fbbf24]/20 border border-[#fbbf24]/45 text-[9px] font-extrabold text-[#fde68a]">
+              ADM
+            </span>
+          ) : (
+            <span className="text-[10px] text-[#b5a4d9]/80">Operador</span>
+          )}
         </div>
       </header>
 
